@@ -1,0 +1,11 @@
+{
+  "name": "codeconnect",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@netlify/blobs": "^11.1.13"
+  },
+  "scripts": {
+    "test:api": "node tests/api-smoke.mjs"
+  }
+}

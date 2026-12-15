@@ -1,0 +1,33 @@
+process.env.CC_MEMORY_STORE='1';
+const { default: handler } = await import('../netlify/functions/api.mjs');
+async function req(method,path,token,body){
+ const r=await handler(new Request('https://example.net/api'+path,{method,headers:{...(token?{authorization:'Bearer '+token}:{}),...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined}));
+ const data=await r.json(); return {status:r.status,ok:r.ok,body:data};
+}
+const a=await req('POST','/register',null,{username:'alice_test',password:'pass123'});
+const b=await req('POST','/register',null,{username:'bobby_test',password:'pass123'});
+if(!a.ok||!b.ok) throw new Error('registration failed '+JSON.stringify([a,b]));
+const hash='a'.repeat(64);
+const live=await req('PUT','/live/'+hash,a.body.token,{update:'YQ=='});
+if(!live.ok) throw new Error('room creation failed');
+const add=await req('POST','/chat/'+hash,a.body.token,{id:'msg1',kind:'text',body:'Hello from Alice'});
+if(!add.ok) throw new Error('chat create failed '+JSON.stringify(add));
+const list=await req('GET','/chat/'+hash+'?since=0',b.body.token);
+if(list.body.items?.[0]?.body!=='Hello from Alice') throw new Error('chat retrieval failed');
+const edit=await req('PATCH','/chat/'+hash+'/msg1',a.body.token,{body:'Edited message'});
+if(!edit.ok) throw new Error('chat edit failed');
+const denied=await req('PATCH','/chat/'+hash+'/msg1',b.body.token,{body:'Unauthorized'});
+if(denied.status!==403) throw new Error('ownership check failed '+denied.status);
+const file=await req('POST','/chat/'+hash,a.body.token,{id:'file1',kind:'file',name:'sample.txt',size:5,asset:'data:text/plain;base64,aGVsbG8='});
+if(!file.ok) throw new Error('attachment upload failed '+JSON.stringify(file));
+const fileList=await req('GET','/chat/'+hash+'?since=0',b.body.token);
+if(fileList.body.items?.find(x=>x.id==='file1')?.asset!=='data:text/plain;base64,aGVsbG8=') throw new Error('attachment download failed');
+const sig=await req('POST','/signal/'+hash,a.body.token,{type:'offer',to:'bobby_test',payload:{sdp:'x'}});
+if(!sig.ok) throw new Error('signal send failed');
+const got=await req('GET','/signal/'+hash,b.body.token);
+if(got.body.items?.[0]?.type!=='offer') throw new Error('signal retrieval failed');
+const del=await req('DELETE','/chat/'+hash+'/msg1',a.body.token);
+if(!del.ok) throw new Error('chat delete failed');
+const deleted=await req('GET','/chat/'+hash+'?since=0',b.body.token);
+if(!deleted.body.deleted?.some(x=>x.id==='msg1')) throw new Error('delete sync failed');
+console.log('PASS: registration, authenticated room, shared chat, file attachment transfer, edit permissions, delete tombstones, and call signaling');
