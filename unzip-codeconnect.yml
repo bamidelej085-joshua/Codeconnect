@@ -1,0 +1,47 @@
+name: Extract CodeConnect ZIP
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'CodeConnect-Netlify-Complete.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract project files
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE="CodeConnect-Netlify-Complete.zip"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Cannot find $ZIP_FILE in the repository root."
+            exit 1
+          fi
+          unzip -o "$ZIP_FILE" -d .
+          rm "$ZIP_FILE"
+
+      - name: Commit extracted project
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+          else
+            git commit -m "Extract CodeConnect project for Netlify"
+            git push
+          fi
