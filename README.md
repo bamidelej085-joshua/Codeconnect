@@ -19,6 +19,7 @@ Do not deploy only the `site/` folder: the backend functions are required for ac
 - Netlify Function API for registration, login, session tokens and cloud workspace storage.
 - Netlify Blobs storage for accounts, workspaces, live project snapshots, shared chat, attachments and short-lived WebRTC signaling messages.
 - Live-room shared text chat, file attachments and voice notes. Shared chat attachments are limited to about 2.5 MB each and 15 MB total per live room; normal account attachment storage also has its own limit.
+- Explore Reels: signed-in users can publish captioned videos, scroll a snap-feed, like reels and remove their own posts. Uploads are chunked, so the app sets no total file-size cap; hosting storage quotas, network and device memory still apply.
 - Shared message edit/delete with server-side ownership checks.
 - One-to-one peer-to-peer voice/video calls and screen sharing using browser WebRTC. Calls require microphone/camera/screen permissions. Browser/device support and network NAT/firewall rules can affect connection success.
 - WebRTC encrypts call media in transit between peers. After connection, the call panel shows a safety number derived from both DTLS fingerprints; users should compare it through a separate trusted channel to verify peer identity. The signaling service can see connection metadata, but it does not receive the decrypted media.
