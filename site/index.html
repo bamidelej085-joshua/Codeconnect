@@ -1079,11 +1079,12 @@ function markDirty() {
 }
 async function cloudSave(manual = false) {
   if (!S.me || !S.data || !TOKEN) return;
-  persist();
-  if (saving) { clearTimeout(saveTimer2); saveTimer2 = setTimeout(() => cloudSave(false), 800); return; }
+  if (saving) { persist(); clearTimeout(saveTimer2); saveTimer2 = setTimeout(() => cloudSave(false), 800); return; }
   saving = true;
   setSave('saving…', 'saving');
   try {
+    await runPluginSaveHooks();
+    persist();
     const r = await api('PUT', '/data', { baseVersion: SERVER_VERSION, data: workspace() });
     if (r.status === 409 && !manual) {
       // an automatic save never picks a copy for you: the user decides on the next manual Save
@@ -4758,7 +4759,7 @@ function setPlugins() {
       </section>
       <section class="set-card">
         <div class="plugin-section-head"><div><h3>Starter plugins</h3><p class="meta">Small examples you can inspect and edit after installing.</p></div><input id="plSearch" type="search" placeholder="Find a starter" aria-label="Find starter plugins"></div>
-        <div class="plugin-starter-grid">\${PLUGIN_STARTERS.map((p) => {
+        <div id="pluginStarterGrid" class="plugin-starter-grid">\${PLUGIN_STARTERS.map((p) => {
           const installed = plugins.some((x) => x.starter === p.id);
           return \`<article class="plugin-card plugin-starter" data-starter-card="\${esc(p.id)}"><div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">◇</span><div class="plugin-copy"><h4>\${esc(p.name)}</h4><p>\${esc(p.desc)}</p></div></div><button class="small-btn \${installed ? 'ghost' : ''}" type="button" data-pluginstall="\${esc(p.id)}" \${installed ? 'disabled' : ''}>\${installed ? 'Installed' : 'Add starter'}</button></article>\`;
         }).join('')}</div>
@@ -4908,26 +4909,43 @@ function setAbout() {
 
 /* ---------- plugins: small scripts that add commands; they run in this page ---------- */
 let pluginSaveHooks = [];
+let pluginSaveRunning = false;
+async function runPluginSaveHooks() {
+  if (pluginSaveRunning) return;
+  pluginSaveRunning = true;
+  try {
+    for (const hook of [...pluginSaveHooks]) {
+      try { await hook({ name: S.file?.name || '', content: S.file && S.file.bin == null ? curText() : '' }); }
+      catch (err) { notify('Plugin save hook failed', err.message || String(err), 'error'); }
+    }
+  } finally { pluginSaveRunning = false; }
+}
 function loadPlugins() {
   for (let i = COMMANDS.length - 1; i >= 0; i--) if (COMMANDS[i].id.startsWith('plugin:')) COMMANDS.splice(i, 1);
   pluginSaveHooks = [];
   for (const pl of S.data.plugins) {
     if (!pl.enabled) continue;
+    const fail = (err) => notify('Plugin "' + (pl.name || 'Unnamed') + '" failed', err?.message || String(err), 'error');
     const api = {
       name: pl.name,
-      command(id, label, fn) { registerCommand(`plugin:${pl.name}:${id}`, `${label} (${pl.name})`, fn); },
-      toast: (m) => toast(m),
-      notify: (t, b) => notify(t, b || '', 'plugin'),
-      getFile: () => (S.file && S.file.bin == null ? { name: S.file.name, content: S.file.content } : null),
-      setFile: (text) => { if (S.file && S.file.bin == null) setText(String(text)); },
-      onSave: (fn) => { pluginSaveHooks.push(fn); },
+      command(id, label, fn) {
+        if (typeof fn !== 'function') throw new Error('Plugin commands need a function.');
+        registerCommand('plugin:' + (pl.id || pl.name) + ':' + id, label + ' (' + pl.name + ')', (...args) => {
+          try { const result = fn(...args); if (result && typeof result.catch === 'function') result.catch(fail); }
+          catch (err) { fail(err); }
+        });
+      },
+      toast: (m) => toast(String(m)),
+      notify: (t, b) => notify(String(t), String(b || ''), 'plugin'),
+      getFile: () => (S.file && S.file.bin == null ? { name: S.file.name, content: curText() } : null),
+      setFile: (text) => { if (S.file && S.file.bin == null) setText(String(text)); else toast('Open a text file before using this plugin', 'error'); },
+      onSave: (fn) => { if (typeof fn === 'function') pluginSaveHooks.push(() => fn({ name: S.file?.name || '', content: S.file && S.file.bin == null ? curText() : '' })); },
     };
     try { new Function('cc', pl.code)(api); }
-    catch (err) { notify(`Plugin "${pl.name}" failed`, err.message, 'error'); }
+    catch (err) { fail(err); }
   }
 }
 
-/* ---------- commands for the palette ---------- */
 function registerBuiltins() {
   const cmds = [
     ['new-file', 'New file', () => S.project ? newFileDialog() : toast('Open a project first', 'error'), 'Ctrl+N'],
