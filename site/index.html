@@ -1746,6 +1746,10 @@ function buildSuggestions(el, isLine) {
   return items.slice(0, 10);
 }
 function showAc(force = false) {
+  if (monacoActive()) {
+    if (force || MON.ed.hasTextFocus()) MON.ed.trigger('cc', 'editor.action.triggerSuggest', {});
+    return;
+  }
   const el = P.v.editor.mode === 'line' && document.activeElement === $('#lineInput') ? $('#lineInput') : ed();
   if (!S.file || (document.activeElement !== el && !force)) return hideAc();
   const isLine = el.id === 'lineInput';
@@ -3792,7 +3796,7 @@ const MENUS = {
     { label: 'Undo', icon: '↶', keys: 'Ctrl+Z', run: undo },
     { label: 'Redo', icon: '↷', keys: 'Ctrl+Y', run: redo },
     '-',
-    { label: 'Select all', icon: '▤', keys: 'Ctrl+A', run: () => { ed().focus(); ed().select(); } },
+    { label: 'Select all', icon: '▤', keys: 'Ctrl+A', run: () => { if (monacoActive()) { MON.ed.focus(); MON.ed.trigger('cc', 'editor.action.selectAll', {}); } else { ed().focus(); ed().select(); } } },
     { label: 'Format document', icon: '⇥', run: formatDocument },
     { label: 'Autocomplete', icon: '⌘', keys: 'Ctrl+Space', run: () => showAc(true) },
     '-',
@@ -4847,12 +4851,11 @@ $('#setBody').addEventListener('change', (e) => {
   if (id === 'edTab') E.tabSize = Number(e.target.value);
   if (id === 'edWrap') E.wrap = e.target.checked;
   if (id === 'edAc') E.autocomplete = e.target.checked;
-  if (id === 'edMode') { E.mode = e.target.value; applyEditorMode(); }
   if (id === 'edSave') E.autosaveMs = Number(e.target.value);
   if (id === 'edAuto') E.autoSave = e.target.checked;
   if (id === 'edMini') E.minimap = e.target.checked;
   if (id === 'edLines') E.lineNumbers = e.target.checked;
-  if (['edTab', 'edWrap', 'edAc', 'edMode', 'edSave', 'edAuto', 'edMini', 'edLines'].includes(id)) { savePrefs(); applyAppearance(); }
+  if (['edTab', 'edWrap', 'edAc', 'edSave', 'edAuto', 'edMini', 'edLines'].includes(id)) { savePrefs(); applyAppearance(); }
 });
 function setNotifications() {
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
