@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <link rel="preload" href="/vendor/monaco/vs/loader.js" as="script">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#06140c">
+<meta name="theme-color" content="#080f1b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -519,6 +519,165 @@ fieldset.vis-pick small { color: var(--muted); font-weight: 450; }
   .mnav button { min-height: 52px; }
 }
 
+
+/* ---------- CodeConnect refresh: one spacing, surface and control system ---------- */
+:root {
+  --r: 18px;
+  --shadow: 0 24px 64px rgba(0, 0, 0, .34);
+  --cc-glow: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+body { letter-spacing: .005em; background-color: var(--bg); }
+.topbar {
+  min-height: 64px;
+  padding: 10px clamp(14px, 2vw, 26px);
+  gap: 16px;
+  background: color-mix(in srgb, var(--panel) 92%, var(--bg));
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  box-shadow: 0 8px 28px rgba(0,0,0,.12);
+}
+.brand { font-size: 17px; letter-spacing: -.035em; }
+.tb-left, .tb-right { gap: 8px; }
+.crumb { font-size: 14px; font-weight: 650; }
+.primary, .small-btn, .icon-btn, .tool {
+  border-radius: 12px;
+  min-height: 40px;
+  border-color: color-mix(in srgb, var(--border) 88%, transparent);
+  transition: transform .16s ease, border-color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+.primary { box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 22%, transparent); }
+.primary:hover { box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 32%, transparent); transform: translateY(-1px); }
+.small-btn:hover, .icon-btn:hover, .tool:hover { background: color-mix(in srgb, var(--panel2) 76%, var(--accent) 8%); }
+.icon-btn { width: 42px; height: 42px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+input[type="search"], input:not([type]), input[type="text"], input[type="password"], select, textarea, .field input, .field select, .field textarea {
+  border-radius: 13px;
+  border-color: color-mix(in srgb, var(--border) 86%, transparent);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--cc-glow); outline: none; }
+.home { padding: clamp(18px, 3vw, 38px) clamp(16px, 4vw, 58px) 48px; }
+.home-head { align-items: center; gap: 16px; margin: 0 auto 22px; max-width: 1520px; }
+.home-tabs { border-radius: 15px; padding: 5px; gap: 5px; background: color-mix(in srgb, var(--panel) 80%, transparent); }
+.home-tabs button { border-radius: 11px; padding: 9px 15px; transition: color .16s, background .16s; }
+.home-tabs button.active { box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 20%, transparent); }
+.home-actions { gap: 10px; }
+.toolbar { margin: 0 auto 18px; max-width: 1520px; grid-template-columns: minmax(240px, 1fr) minmax(145px, 190px) minmax(165px, 200px); }
+.toolbar input, .toolbar select { min-height: 44px; }
+.pill-grid, .tpl-grid, #managerBody { max-width: 1520px; margin-left: auto; margin-right: auto; }
+.pill-card {
+  min-height: 112px; border-radius: 22px; padding: 12px 16px 12px 12px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 12px 34px rgba(0,0,0,.13);
+}
+.pill-card:hover, .pill-card:focus-visible { transform: translateY(-3px); box-shadow: var(--shadow); }
+.pill-thumb { border-radius: 16px; }
+.tpl-card, .explore-card, .set-card, .notif-card {
+  border-radius: 20px;
+  border-color: color-mix(in srgb, var(--border) 84%, transparent);
+  box-shadow: 0 8px 24px rgba(0,0,0,.1);
+}
+.page-title { font-size: clamp(24px, 3vw, 32px); letter-spacing: -.04em; margin-bottom: 10px; }
+.workspace { grid-template-columns: 270px minmax(0, 1fr) minmax(330px, 410px); }
+.sidebar { padding: 15px; gap: 12px; }
+.main { background: var(--editor-bg); }
+.editor-bar { min-height: 54px; align-items: center; padding: 6px 12px; background: color-mix(in srgb, var(--panel) 94%, var(--bg)); }
+.tabs-row .tab { border-radius: 10px 10px 0 0; }
+.editor-engine {
+  align-self: center; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+  border-radius: 8px; color: var(--accent); font: 700 10px/1 var(--ui); letter-spacing: .12em;
+}
+#monacoHost { min-height: 0; }
+.monaco-error {
+  display: grid; align-content: center; justify-items: center; gap: 9px; min-height: 220px; padding: 26px;
+  color: var(--text); text-align: center;
+}
+.monaco-error span { color: var(--muted); max-width: 42ch; }
+.right { border-left-color: color-mix(in srgb, var(--border) 75%, transparent); }
+.right-head { min-height: 58px; padding: 10px 14px; }
+.seg { border-radius: 13px; }
+.seg button { border-radius: 10px; }
+.settings-box, .modal-box { border-radius: 24px; border-color: color-mix(in srgb, var(--border) 88%, transparent); }
+.settings-box > header { padding: 20px 24px; }
+.set-tabs { gap: 6px; padding: 12px 16px; }
+.set-tabs button { border-radius: 11px; }
+.set-body { padding: 18px 22px 26px; gap: 16px; }
+.set-card { padding: 20px; background: color-mix(in srgb, var(--panel2) 78%, var(--panel)); }
+.set-card h3 { font-size: 18px; letter-spacing: -.02em; }
+.mnav { background: color-mix(in srgb, var(--panel) 92%, var(--bg)); backdrop-filter: blur(18px); }
+.plugin-hero {
+  display: flex; justify-content: space-between; align-items: start; gap: 18px; flex-wrap: wrap;
+  padding: 22px; border-radius: 22px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 13%, var(--panel)), var(--panel));
+}
+.plugin-hero h2 { margin: 0 0 5px; font-size: 23px; letter-spacing: -.035em; }
+.plugin-hero p { margin: 0; color: var(--muted); max-width: 68ch; }
+.plugin-stats { display: flex; gap: 9px; flex-wrap: wrap; }
+.plugin-stat { min-width: 110px; padding: 10px 13px; border-radius: 14px; background: color-mix(in srgb, var(--panel2) 82%, transparent); border: 1px solid var(--border); }
+.plugin-stat b { display: block; font-size: 20px; }
+.plugin-stat span { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.plugin-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+.plugin-toolbar input[type="search"] { flex: 1 1 230px; min-height: 42px; }
+.plugin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.plugin-card { min-width: 0; padding: 16px; border-radius: 18px; background: var(--panel); border: 1px solid var(--border); }
+.plugin-card-head { display: flex; align-items: center; gap: 11px; }
+.plugin-icon { width: 40px; height: 40px; flex: none; border-radius: 13px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 15%, var(--panel2)); color: var(--accent); font-size: 19px; }
+.plugin-copy { min-width: 0; flex: 1; }
+.plugin-copy h4 { margin: 0; font-size: 15px; }
+.plugin-copy p, .plugin-card .meta { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.plugin-status { margin-top: 12px; display: flex; gap: 7px; flex-wrap: wrap; }
+.plugin-status .tag { border-radius: 999px; }
+.plugin-card-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 13px; }
+.plugin-card-actions .small-btn { min-height: 36px; padding: 6px 10px; }
+.plugin-source { margin-top: 11px; }
+.plugin-source summary { color: var(--accent); cursor: pointer; font-size: 13px; }
+.plugin-source pre { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 12px; background: var(--editor-bg); border: 1px solid var(--border); font: 12px/1.55 var(--mono); }
+.plugin-starter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.plugin-editor textarea { min-height: 230px; font: 13px/1.6 var(--mono); tab-size: 2; }
+.plugin-api { padding: 10px 0; }
+.plugin-api summary { color: var(--accent); cursor: pointer; font-weight: 700; }
+.plugin-api code { white-space: normal; }
+.explore-subnav { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 12px; margin-bottom: 14px; }
+.explore-subnav button { padding: 10px 15px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); border-radius: 12px; font-weight: 700; white-space: nowrap; }
+.explore-subnav button.active { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.reels-shell { display: grid; grid-template-columns: minmax(250px, 340px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.reel-compose { position: sticky; top: 12px; }
+.reels-list { display: grid; gap: 16px; max-height: 78vh; overflow-y: auto; padding: 3px 10px 20px 3px; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
+.reel-card { position: relative; display: grid; place-items: center; height: min(78vh, 760px); min-height: 420px; overflow: hidden; border: 1px solid var(--border); border-radius: 22px; background: #05080d; scroll-snap-align: start; isolation: isolate; }
+.reel-card video { width: 100%; height: 100%; object-fit: contain; background: #05080d; }
+.reel-gradient { position: absolute; inset: auto 0 0; padding: 64px 18px 17px; display: flex; justify-content: space-between; align-items: end; gap: 12px; color: white; background: linear-gradient(transparent, rgba(0,0,0,.78)); pointer-events: none; }
+.reel-copy { min-width: 0; pointer-events: auto; }
+.reel-copy b { display: block; font-size: 15px; }
+.reel-copy p { margin: 5px 0 0; color: #f2f2f2; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reel-actions { display: grid; gap: 9px; flex: none; pointer-events: auto; }
+.reel-action { width: 48px; min-height: 48px; padding: 4px; border-radius: 50%; border: 1px solid #ffffff44; background: #0d1726cc; color: white; display: grid; place-items: center; }
+.reel-action.active { color: #ff6b91; border-color: #ff6b91; }
+.reel-empty { display: grid; place-items: center; min-height: 300px; padding: 28px; text-align: center; border: 1px dashed var(--border); border-radius: 20px; background: var(--panel); }
+.reel-progress { min-height: 22px; color: var(--muted); font-size: 13px; }
+@media (max-width: 880px) {
+  .home { padding: 16px 14px 96px; }
+  .workspace { grid-template-columns: 1fr; }
+  .reels-shell { grid-template-columns: 1fr; }
+  .reel-compose { position: static; }
+  .reels-list { max-height: none; overflow: visible; padding-right: 3px; }
+  .reel-card { height: min(74vh, 720px); min-height: 400px; }
+}
+@media (max-width: 600px) {
+  .home-head { gap: 10px; }
+  .home-actions { gap: 8px; }
+  .home-tabs { border-radius: 14px; }
+  .home-tabs button { padding: 9px 11px; }
+  .toolbar { grid-template-columns: 1fr 1fr; }
+  .pill-card { border-radius: 20px; }
+  .set-body { padding: 13px; }
+  .set-card { padding: 15px; }
+  .plugin-hero { padding: 16px; }
+  .plugin-toolbar > button { flex: 1 1 auto; }
+  .reel-card { min-height: 360px; height: 67vh; border-radius: 16px; }
+  .reel-action { width: 44px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
 </style>
 <!-- Everything you create is saved in this element. Save rewrites the file with the newest data. -->
 <script id="cc-embed" type="application/json">{}</script>
@@ -673,7 +832,7 @@ fieldset.vis-pick small { color: var(--muted); font-weight: 450; }
             <button id="redoBtn" class="tool" type="button" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
             <button id="runBtn" class="tool run" type="button" title="Run (Ctrl+Enter)" aria-label="Run">▶ Run</button>
           </div>
-          <button id="editorMode" class="small-btn ghost" type="button">⌨ Full editor</button>
+          <span class="editor-engine" title="Powered by Monaco">MONACO</span>
           <span id="docStatus" class="meta"></span>
           <span id="langInfo" class="chip"></span>
           <span id="cursorInfo" class="meta"></span>
@@ -897,6 +1056,7 @@ function loadWorkspace(ws, version) {
   const d = ws.data || {};
   STORE_KV['cc.data.' + S.me] = d;
   P.v = deepMerge(DEFAULT_PREFS(), ws.prefs || {});
+  P.v.editor.mode = 'full';
   Object.keys(BLOBS).forEach((k) => delete BLOBS[k]);
   Object.assign(BLOBS, ws.blobs || {});
   SERVER_VERSION = version;
@@ -987,8 +1147,8 @@ async function hydrateBlobs(root = document) {
 
 /* ---------- device-wide preferences (appearance, editor, notifications, lab) ---------- */
 const DEFAULT_PREFS = () => ({
-  theme: 'green',
-  bg: { type: 'waves', color: '#22c55e', opacity: 0.5, image: null },
+  theme: 'connect',
+  bg: { type: 'waves', color: '#258fff', opacity: 0.24, image: null },
   sharing: { keep: 'ask' },   // live projects shared with you: 'ask' | 'always' | 'never'
   editor: { fontSize: 14, tabSize: 2, wrap: false, mode: 'full', autosaveMs: 300, autocomplete: true, autoSave: false, minimap: true, lineNumbers: true },
   notifications: { browser: false },
@@ -1005,6 +1165,7 @@ const P = { v: DEFAULT_PREFS() };
 function savePrefs() { kv.set('cc.prefs', P.v); }
 
 const THEMES = {
+  connect: { name: 'CodeConnect blue', dark: true, bg: '#080f1b', panel: '#0d1726', panel2: '#132238', text: '#eef5ff', muted: '#94a8c3', border: '#23354e', accent: '#258fff', on: '#ffffff', editor: '#080f1b', editorText: '#e7f0ff' },
   green:  { name: 'Green waves', dark: true,  bg: '#06140c', panel: '#0c1f14', panel2: '#12291d', text: '#eafff2', muted: '#97c7aa', border: '#1f4530', accent: '#22c55e', on: '#04150a', editor: '#050f08', editorText: '#dcffe8' },
   red:    { name: 'Red ember',   dark: true,  bg: '#170606', panel: '#231010', panel2: '#2e1616', text: '#fff1f1', muted: '#d7a4a4', border: '#432020', accent: '#ef4444', on: '#fff', editor: '#120505', editorText: '#ffe4e4' },
   violet: { name: 'Violet dream', dark: true,  bg: '#110a1e', panel: '#1b1130', panel2: '#241741', text: '#f4eeff', muted: '#baa7de', border: '#36265e', accent: '#8b5cf6', on: '#fff', editor: '#0c0717', editorText: '#eee6ff' },
@@ -1029,7 +1190,7 @@ function customTheme(hex) {
     border: mix(0.55), accent: hex, on: lum > 0.6 ? '#000000' : '#ffffff', editor: mix(0.9), editorText: dark ? '#eef2f7' : '#111827',
   };
 }
-function currentTheme() { return P.v.theme === 'custom' ? customTheme(P.v.customColour || '#7c3aed') : (THEMES[P.v.theme] || THEMES.green); }
+function currentTheme() { return P.v.theme === 'custom' ? customTheme(P.v.customColour || '#258fff') : (THEMES[P.v.theme] || THEMES.connect); }
 const BG_TYPES = { waves: 'Wavy lines', dots: 'Dots', solid: 'Solid colour', gradient: 'Gradient', image: 'Your picture', none: 'None' };
 function wavesUrl(color) {
   const paths = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<path d='M0 ${40 + i * 40} C 200 ${i * 40 - 20}, 400 ${90 + i * 40}, 600 ${40 + i * 40} S 1000 ${i * 40 - 10}, 1200 ${40 + i * 40}'/>`).join('');
@@ -1270,8 +1431,11 @@ async function showMonaco(file) {
   $('#monacoHost').classList.remove('hidden');
   try { await mountMonaco(); }
   catch (err) {
-    notify('Standard editor unavailable', err.message + ' Using line entry instead.', 'error');
-    P.v.editor.mode = 'line'; savePrefs(); applyEditorMode();
+    notify('Monaco editor unavailable', err.message + ' Your file is still saved; reload when the editor assets are reachable.', 'error');
+    const host = $('#monacoHost');
+    host.classList.remove('hidden');
+    host.innerHTML = '<div class="monaco-error"><b>Monaco could not load</b><span>Check your connection and reload CodeConnect. Your file is safe.</span></div>';
+    $('#editorEmpty').classList.add('hidden');
     return;
   }
   if (!S.file || S.file.id !== file.id) return; // the user moved on while the editor loaded
@@ -3459,7 +3623,7 @@ const MENUS = {
     { label: 'Command palette…', icon: '⌘', keys: 'Ctrl+Shift+P', run: openPalette },
   ],
   View: () => [
-    { label: P.v.editor.mode === 'line' ? 'Full editor' : 'Line entry (chat style)', icon: '⌨', run: toggleEditorMode },
+    { label: 'Focus Monaco editor', icon: '⌨', run: toggleEditorMode },
     { label: P.v.editor.wrap ? 'Turn off word wrap' : 'Turn on word wrap', icon: '↩', run: () => { P.v.editor.wrap = !P.v.editor.wrap; savePrefs(); applyAppearance(); } },
     '-',
     { label: 'Files', icon: '🗂', run: () => { S.left = 'files'; setMobile('files'); renderWorkspace(false); } },
@@ -3508,19 +3672,19 @@ $('#avatarBtn').onclick = (e) => openMenu(e.currentTarget, [
 function applyEditorMode() {
   const line = P.v.editor.mode === 'line';
   const hasText = !!(S.file && S.file.bin == null);
-  $('#editorMode').textContent = line ? '⌨ Standard editor' : '✎ Line entry';
-  $('#lineView').classList.toggle('hidden', !line || !hasText);
-  $('#monacoHost').classList.toggle('hidden', line || !hasText);
+  P.v.editor.mode = 'full';
+  $('#lineView').classList.add('hidden');
+  $('#monacoHost').classList.toggle('hidden', !hasText);
   $('#editorEmpty').classList.toggle('hidden', !!S.file);
   if (!line && hasText) showMonaco(S.file);
   renderLines();
 }
 function toggleEditorMode() {
-  P.v.editor.mode = P.v.editor.mode === 'line' ? 'full' : 'line';
+  P.v.editor.mode = 'full';
   savePrefs();
-  applyEditorMode();
+  if (S.file && S.file.bin == null) showMonaco(S.file);
+  else toast('Open a text file to use Monaco', 'ok');
 }
-$('#editorMode').onclick = toggleEditorMode;
 function togglePanel(name) {
   S.panel = S.panel === name ? null : name;
   if (S.panel === 'chat' && S.project) { S.project.unread = 0; saveSoon(); }
@@ -4488,7 +4652,7 @@ function setEditor() {
       <label class="check"><input type="checkbox" id="edAc" ${E.autocomplete ? 'checked' : ''}> Autocomplete while typing</label>
       <label class="check"><input type="checkbox" id="edMini" ${E.minimap !== false ? 'checked' : ''}> Show the minimap</label>
       <label class="check"><input type="checkbox" id="edLines" ${E.lineNumbers !== false ? 'checked' : ''}> Show line numbers</label>
-      <label class="field">Editing style<select id="edMode"><option value="full" ${E.mode === 'full' ? 'selected' : ''}>Full editor (like VS Code)</option><option value="line" ${E.mode === 'line' ? 'selected' : ''}>Line entry (chat style)</option></select></label>
+      <p class="meta">Monaco is the code editor for every text file. It includes syntax colouring, code folding, autocomplete and per-file undo history.</p>
     </section>
     <section class="set-card"><h3>Saving</h3>
       <p class="meta"><b>Save</b> (or Ctrl+S) stores your work in your CodeConnect account on the server. It never downloads a file. <b>Download</b> only makes a copy on this device.</p>
@@ -4697,7 +4861,7 @@ function registerBuiltins() {
     ['redo', 'Redo', redo, 'Ctrl+Y'],
     ['run', 'Run file', runCurrent, 'Ctrl+Enter'],
     ['format', 'Format document', formatDocument],
-    ['mode', 'Toggle line entry / full editor', toggleEditorMode],
+    ['mode', 'Focus Monaco editor', toggleEditorMode],
     ['chat', 'Open chat', () => { S.panel = 'chat'; S.project && (S.project.unread = 0); renderWorkspace(false); }],
     ['console', 'Open console', () => { S.panel = 'console'; renderWorkspace(false); }],
     ['home', 'Go to projects', showHome],
