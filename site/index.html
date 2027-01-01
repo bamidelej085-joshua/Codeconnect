@@ -604,6 +604,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 .set-card { padding: 20px; background: color-mix(in srgb, var(--panel2) 78%, var(--panel)); }
 .set-card h3 { font-size: 18px; letter-spacing: -.02em; }
 .mnav { background: color-mix(in srgb, var(--panel) 92%, var(--bg)); backdrop-filter: blur(18px); }
+.plugin-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.plugin-warning { margin: 14px 0 0; padding: 12px 14px; border-radius: 13px; border: 1px solid color-mix(in srgb, #f59e0b 38%, var(--border)); background: color-mix(in srgb, #f59e0b 9%, var(--panel)); color: var(--text); font-size: 14px; }
+.plugin-empty { grid-column: 1 / -1; color: var(--muted); padding: 20px; border: 1px dashed var(--border); border-radius: 16px; text-align: center; }
+.plugin-switch { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.plugin-switch input { accent-color: var(--accent); width: 18px; height: 18px; }
+.reel-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #eaf2ff; background: #05080d; font-weight: 700; pointer-events: none; }
+.reel-card video:not([src]) + .reel-gradient { z-index: 1; }
+.reel-card .reel-gradient { z-index: 2; }
 .plugin-hero {
   display: flex; justify-content: space-between; align-items: start; gap: 18px; flex-wrap: wrap;
   padding: 22px; border-radius: 22px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
@@ -2687,7 +2695,7 @@ async function renderFeed() {
   if (!box) return;
   const view = FEED_VIEW;
   if (view === 'reels') {
-    box.innerHTML = \`
+    box.innerHTML = `
       <div class="reels-shell">
         <section class="set-card reel-compose">
           <h3>Share a reel</h3>
@@ -2701,9 +2709,9 @@ async function renderFeed() {
           </form>
         </section>
         <section aria-label="Reels feed"><div id="reelList" class="reels-list"><div class="reel-empty">Loading reels…</div></div></section>
-      </div>\`;
+      </div>`;
   } else {
-    box.innerHTML = \`
+    box.innerHTML = `
       <section class="set-card feed-card">
         <div class="plugin-section-head"><div><h3>Posts and status</h3><p class="meta">Statuses move to the archive after 24 hours. Posts stay in the shared feed.</p></div></div>
         <form id="feedForm" class="feed-form">
@@ -2715,7 +2723,7 @@ async function renderFeed() {
         <h4>Status</h4><div id="statusFeed"></div>
         <h4>Posts</h4><div id="postsFeed"></div>
         <details class="archive"><summary>Archive (statuses older than 24 hours)</summary><div id="archiveFeed"></div></details>
-      </section>\`;
+      </section>`;
   }
   let r;
   try { r = await api('GET', '/feed'); }
@@ -2726,18 +2734,18 @@ async function renderFeed() {
   if (view === 'reels') {
     const reels = FEED.filter((x) => x.kind === 'reel').sort((a, b) => b.created - a.created);
     const list = $('#reelList');
-    list.innerHTML = reels.length ? reels.map((x) => \`
-      <article class="reel-card" data-reel-id="\${esc(x.id)}" data-reel-chunks="\${Number(x.chunkCount) || 0}" data-reel-mime="\${esc(x.mime || 'video/mp4')}">
-        <video playsinline muted loop preload="none" aria-label="Reel by \${esc(x.author)}" data-reel-video></video>
-        <div class="reel-gradient"><div class="reel-copy"><b>@\${esc(x.author)} · \${esc(fmtRel(x.created))}</b><p>\${esc(x.caption || '')}</p></div>
-          <div class="reel-actions"><button class="reel-action \${x.liked ? 'active' : ''}" type="button" data-reel-like="\${esc(x.id)}" aria-label="Like reel" aria-pressed="\${x.liked ? 'true' : 'false'}">♥<small>\${Number(x.likeCount) || 0}</small></button><button class="reel-action" type="button" data-reel-mute="\${esc(x.id)}" aria-label="Turn sound on">🔇</button>\${x.author === S.me ? \`<button class="reel-action" type="button" data-feed-del="\${esc(x.id)}" aria-label="Remove reel">×</button>\` : ''}</div>
+    list.innerHTML = reels.length ? reels.map((x) => `
+      <article class="reel-card" data-reel-id="${esc(x.id)}" data-reel-chunks="${Number(x.chunkCount) || 0}" data-reel-mime="${esc(x.mime || 'video/mp4')}">
+        <video playsinline muted loop preload="none" aria-label="Reel by ${esc(x.author)}" data-reel-video></video>
+        <div class="reel-gradient"><div class="reel-copy"><b>@${esc(x.author)} · ${esc(fmtRel(x.created))}</b><p>${esc(x.caption || '')}</p></div>
+          <div class="reel-actions"><button class="reel-action ${x.liked ? 'active' : ''}" type="button" data-reel-like="${esc(x.id)}" aria-label="Like reel" aria-pressed="${x.liked ? 'true' : 'false'}">♥<small>${Number(x.likeCount) || 0}</small></button><button class="reel-action" type="button" data-reel-mute="${esc(x.id)}" aria-label="Turn sound on">🔇</button>${x.author === S.me ? `<button class="reel-action" type="button" data-feed-del="${esc(x.id)}" aria-label="Remove reel">×</button>` : ''}</div>
         </div>
         <div class="reel-loading" data-reel-loading>Loading video…</div>
-      </article>\`).join('') : '<div class="reel-empty"><div><h3>No reels yet</h3><p class="meta">Choose a video above to publish the first one.</p></div></div>';
+      </article>`).join('') : '<div class="reel-empty"><div><h3>No reels yet</h3><p class="meta">Choose a video above to publish the first one.</p></div></div>';
     bindReelPlayers(list);
     return;
   }
-  const item = (x) => \`<div class="notif-card feed-item"><div class="notif-top"><b>\${esc(x.author)}\${x.author === S.me ? ' (you)' : ''}</b><span class="meta">\${esc(fmtRel(x.created))}</span></div><p>\${esc(x.text)}</p>\${x.author === S.me ? \`<div class="row-btns"><button class="small-btn ghost" type="button" data-feed-del="\${esc(x.id)}">Remove</button></div>\` : ''}</div>\`;
+  const item = (x) => `<div class="notif-card feed-item"><div class="notif-top"><b>${esc(x.author)}${x.author === S.me ? ' (you)' : ''}</b><span class="meta">${esc(fmtRel(x.created))}</span></div><p>${esc(x.text)}</p>${x.author === S.me ? `<div class="row-btns"><button class="small-btn ghost" type="button" data-feed-del="${esc(x.id)}">Remove</button></div>` : ''}</div>`;
   const posts = FEED.filter((x) => x.kind === 'post').sort((a, b) => b.created - a.created);
   const active = FEED.filter((x) => x.kind === 'status' && !x.archived).sort((a, b) => b.created - a.created);
   const archive = FEED.filter((x) => x.kind === 'status' && x.archived).sort((a, b) => b.created - a.created);
@@ -2756,12 +2764,13 @@ function base64ToBytes(value) {
   return bytes;
 }
 async function loadReelVideo(card) {
-  const id = card.dataset.reelId;
-  if (!id || REEL_LOADS.has(id)) return REEL_LOADS.get(id);
+  const id = card.dataset.reelId, existingVideo = card.querySelector('[data-reel-video]');
+  if (!id || existingVideo?.src) return;
+  if (REEL_LOADS.has(id)) return REEL_LOADS.get(id);
   const promise = (async () => {
     const chunks = Number(card.dataset.reelChunks), parts = [];
     for (let i = 0; i < chunks; i++) {
-      const r = await api('GET', \`/feed/\${encodeURIComponent(id)}/chunks/\${i}\`);
+      const r = await api('GET', `/feed/${encodeURIComponent(id)}/chunks/${i}`);
       if (!r.ok || !r.body.data) throw new Error(r.body.error || 'Could not load this reel.');
       parts.push(base64ToBytes(r.body.data));
     }
@@ -2814,12 +2823,12 @@ async function uploadReel(form) {
       const bytes = new Uint8Array(await file.slice(i * chunkBytes, Math.min(file.size, (i + 1) * chunkBytes)).arrayBuffer());
       const data = bytesToBase64(bytes);
       let result, tries = 0;
-      do { result = await api('PUT', \`/feed/reels/uploads/\${uploadId}/\${i}\`, { data }); tries++; } while (!result.ok && tries < 3 && result.status >= 500);
-      if (!result.ok) throw new Error(result.body.error || \`Upload paused at part \${i + 1} of \${chunkCount}\`);
-      progress.textContent = \`Uploading video: \${Math.round((i + 1) / chunkCount * 100)}% (\${fmtSize(file.size)})\`;
+      do { result = await api('PUT', `/feed/reels/uploads/${uploadId}/${i}`, { data }); tries++; } while (!result.ok && tries < 3 && result.status >= 500);
+      if (!result.ok) throw new Error(result.body.error || `Upload paused at part ${i + 1} of ${chunkCount}`);
+      progress.textContent = `Uploading video: ${Math.round((i + 1) / chunkCount * 100)}% (${fmtSize(file.size)})`;
     }
     progress.textContent = 'Publishing reel…';
-    const finish = await api('POST', \`/feed/reels/uploads/\${uploadId}/finish\`, { caption });
+    const finish = await api('POST', `/feed/reels/uploads/${uploadId}/finish`, { caption });
     if (!finish.ok) throw new Error(finish.body.error || 'Could not publish the reel');
     form.reset();
     $('#reelFileInfo').textContent = 'Choose a video from your device.';
@@ -4902,42 +4911,42 @@ let pluginEditIndex = null;
 function setPlugins() {
   const plugins = S.data.plugins || [];
   const editing = pluginEditIndex == null ? null : plugins[pluginEditIndex];
-  $('#setBody').innerHTML = \`
+  $('#setBody').innerHTML = `
     <div class="plugin-page">
       <section class="plugin-hero">
         <div><h2>Plugins and tools</h2><p>Add editor commands, manage the scripts you installed, and start from small examples. Imported plugins are disabled until you turn them on.</p></div>
-        <div class="plugin-stats"><div class="plugin-stat"><b>\${plugins.length}</b><span>Installed</span></div><div class="plugin-stat"><b>\${plugins.filter((p) => p.enabled).length}</b><span>Enabled</span></div></div>
+        <div class="plugin-stats"><div class="plugin-stat"><b>${plugins.length}</b><span>Installed</span></div><div class="plugin-stat"><b>${plugins.filter((p) => p.enabled).length}</b><span>Enabled</span></div></div>
       </section>
       <section class="set-card">
         <div class="plugin-section-head"><div><h3>Your plugins</h3><p class="meta">Enable, inspect, edit, export, or remove a plugin.</p></div>
-          <div class="plugin-toolbar"><button class="small-btn" id="plImport" type="button">Import plugin</button><input id="plImportFile" type="file" accept=".json,application/json" hidden><button class="small-btn ghost" id="plExportAll" type="button" \${plugins.length ? '' : 'disabled'}>Export all</button></div>
+          <div class="plugin-toolbar"><button class="small-btn" id="plImport" type="button">Import plugin</button><input id="plImportFile" type="file" accept=".json,application/json" hidden><button class="small-btn ghost" id="plExportAll" type="button" ${plugins.length ? '' : 'disabled'}>Export all</button></div>
         </div>
-        <div class="plugin-grid">\${plugins.map((p, i) => \`
+        <div class="plugin-grid">${plugins.map((p, i) => `
           <article class="plugin-card">
-            <div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">◇</span><div class="plugin-copy"><h4>\${esc(p.name || 'Unnamed plugin')}</h4><p>\${p.enabled ? 'Enabled in this account' : 'Installed and turned off'} · \${String(p.code || '').length.toLocaleString()} characters</p></div>
-              <label class="plugin-switch"><input type="checkbox" data-plug="\${i}" \${p.enabled ? 'checked' : ''} aria-label="Enable \${esc(p.name || 'plugin')}"><span>On</span></label>
+            <div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">◇</span><div class="plugin-copy"><h4>${esc(p.name || 'Unnamed plugin')}</h4><p>${p.enabled ? 'Enabled in this account' : 'Installed and turned off'} · ${String(p.code || '').length.toLocaleString()} characters</p></div>
+              <label class="plugin-switch"><input type="checkbox" data-plug="${i}" ${p.enabled ? 'checked' : ''} aria-label="Enable ${esc(p.name || 'plugin')}"><span>On</span></label>
             </div>
-            <div class="plugin-status"><span class="tag">\${p.starter ? 'CodeConnect starter' : 'Local script'}</span><span class="tag">Command palette</span></div>
-            <details class="plugin-source"><summary>Review plugin source</summary><pre>\${esc(p.code || '')}</pre></details>
-            <div class="plugin-card-actions"><button class="small-btn" type="button" data-plugedit="\${i}">Edit</button><button class="small-btn ghost" type="button" data-plexport="\${i}">Export</button><button class="small-btn danger" type="button" data-plugdel="\${i}">Remove</button></div>
-          </article>\`).join('') || '<div class="plugin-empty">No plugins installed yet. Add a starter below or create one yourself.</div>'}</div>
+            <div class="plugin-status"><span class="tag">${p.starter ? 'CodeConnect starter' : 'Local script'}</span><span class="tag">Command palette</span></div>
+            <details class="plugin-source"><summary>Review plugin source</summary><pre>${esc(p.code || '')}</pre></details>
+            <div class="plugin-card-actions"><button class="small-btn" type="button" data-plugedit="${i}">Edit</button><button class="small-btn ghost" type="button" data-plexport="${i}">Export</button><button class="small-btn danger" type="button" data-plugdel="${i}">Remove</button></div>
+          </article>`).join('') || '<div class="plugin-empty">No plugins installed yet. Add a starter below or create one yourself.</div>'}</div>
         <p class="plugin-warning"><b>Trust and safety:</b> plugins execute JavaScript in the CodeConnect page and can access the signed-in session. Only enable code you wrote or have reviewed. This version does not sandbox third-party scripts.</p>
       </section>
       <section class="set-card">
         <div class="plugin-section-head"><div><h3>Starter plugins</h3><p class="meta">Small examples you can inspect and edit after installing.</p></div><input id="plSearch" type="search" placeholder="Find a starter" aria-label="Find starter plugins"></div>
-        <div id="pluginStarterGrid" class="plugin-starter-grid">\${PLUGIN_STARTERS.map((p) => {
+        <div id="pluginStarterGrid" class="plugin-starter-grid">${PLUGIN_STARTERS.map((p) => {
           const installed = plugins.some((x) => x.starter === p.id);
-          return \`<article class="plugin-card plugin-starter" data-starter-card="\${esc(p.id)}"><div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">◇</span><div class="plugin-copy"><h4>\${esc(p.name)}</h4><p>\${esc(p.desc)}</p></div></div><button class="small-btn \${installed ? 'ghost' : ''}" type="button" data-pluginstall="\${esc(p.id)}" \${installed ? 'disabled' : ''}>\${installed ? 'Installed' : 'Add starter'}</button></article>\`;
+          return `<article class="plugin-card plugin-starter" data-starter-card="${esc(p.id)}"><div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">◇</span><div class="plugin-copy"><h4>${esc(p.name)}</h4><p>${esc(p.desc)}</p></div></div><button class="small-btn ${installed ? 'ghost' : ''}" type="button" data-pluginstall="${esc(p.id)}" ${installed ? 'disabled' : ''}>${installed ? 'Installed' : 'Add starter'}</button></article>`;
         }).join('')}</div>
       </section>
       <section class="set-card plugin-editor">
-        <div class="plugin-section-head"><div><h3>\${editing ? 'Edit plugin' : 'Create a plugin'}</h3><p class="meta">A plugin registers commands for the CodeConnect command palette.</p></div>\${editing ? '<button class="small-btn ghost" type="button" id="plCancel">Cancel edit</button>' : ''}</div>
-        <label class="field">Plugin name<input id="plName" maxlength="60" value="\${esc(editing?.name || '')}" placeholder="e.g. Word counter"></label>
-        <label class="field">Plugin code<textarea id="plCode" rows="10" spellcheck="false" placeholder="cc.command('count', 'Count words', () => { const file = cc.getFile(); if (file) cc.toast(String(file.content.length)); });">\${esc(editing?.code || '')}</textarea></label>
-        <div class="row-btns"><button class="primary" id="plSave" type="button">\${editing ? 'Save plugin' : 'Add plugin'}</button></div>
+        <div class="plugin-section-head"><div><h3>${editing ? 'Edit plugin' : 'Create a plugin'}</h3><p class="meta">A plugin registers commands for the CodeConnect command palette.</p></div>${editing ? '<button class="small-btn ghost" type="button" id="plCancel">Cancel edit</button>' : ''}</div>
+        <label class="field">Plugin name<input id="plName" maxlength="60" value="${esc(editing?.name || '')}" placeholder="e.g. Word counter"></label>
+        <label class="field">Plugin code<textarea id="plCode" rows="10" spellcheck="false" placeholder="cc.command('count', 'Count words', () => { const file = cc.getFile(); if (file) cc.toast(String(file.content.length)); });">${esc(editing?.code || '')}</textarea></label>
+        <div class="row-btns"><button class="primary" id="plSave" type="button">${editing ? 'Save plugin' : 'Add plugin'}</button></div>
         <details class="plugin-api"><summary>Plugin API reference</summary><p><code>cc.command(id, label, fn)</code> registers a command. <code>cc.toast(text)</code> shows a message. <code>cc.notify(title, body)</code> adds a notification. <code>cc.getFile()</code> reads the open text file. <code>cc.setFile(text)</code> replaces the open file. <code>cc.onSave(fn)</code> runs a hook before each account save.</p></details>
       </section>
-    </div>\`;
+    </div>`;
 }
 function downloadPluginBundle(filename, value) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
@@ -4994,7 +5003,7 @@ $('#setBody').addEventListener('change', async (e) => {
       const p = validatePlugin(item);
       S.data.plugins.push(p); added++;
     }
-    saveNow(); loadPlugins(); setPlugins(); notify('Plugin import complete', \`\${added} imported and left disabled for review\`, 'success');
+    saveNow(); loadPlugins(); setPlugins(); notify('Plugin import complete', `${added} imported and left disabled for review`, 'success');
   } catch (err) { notify('Could not import plugin', err.message, 'error'); }
   finally { e.target.value = ''; }
 });
