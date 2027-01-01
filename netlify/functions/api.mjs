@@ -284,6 +284,11 @@ async function feedList(db, user) {
     return { ...item, archived: x.kind === 'status' && Date.now() - x.created >= DAY, likeCount: Array.isArray(likes) ? likes.length : 0, liked: Array.isArray(likes) && likes.includes(user) };
   });
 }
+async function saveFeedRecords(db, items) {
+  const keep = items.slice(-FEED_MAX), dropped = items.slice(0, Math.max(0, items.length - FEED_MAX));
+  await db.set('feed', keep);
+  for (const item of dropped) if (item.kind === 'reel' && item.mediaId) await cleanReelAsset(db, item.mediaId, item.chunkCount);
+}
 async function feedAdd(db, user, body) {
   const kind = body.kind === 'post' ? 'post' : body.kind === 'status' ? 'status' : null;
   if (!kind) return fail(400, 'Choose a post or a status');
@@ -292,7 +297,7 @@ async function feedAdd(db, user, body) {
   if (text.length > 1000) return fail(400, 'Keep it under 1000 characters');
   const items = await activeFeedRecords(db);
   items.push({ id: crypto.randomUUID(), author: user, kind, text, created: Date.now() });
-  await db.set('feed', items.slice(-FEED_MAX));
+  await saveFeedRecords(db, items);
   return json(201, { ok: true });
 }
 async function beginReelUpload(db, user, body) {
@@ -335,7 +340,7 @@ async function finishReelUpload(db, user, uploadId, body) {
   const items = await activeFeedRecords(db);
   const reel = { id: crypto.randomUUID(), author: user, kind: 'reel', caption, mediaId: uploadId, name: meta.name, mime: meta.mime, size: meta.size, chunkBytes: meta.chunkBytes, chunkCount: meta.chunkCount, likes: [], created: Date.now() };
   items.push(reel);
-  await db.set('feed', items.slice(-FEED_MAX));
+  await saveFeedRecords(db, items);
   meta.published = true;
   await db.set(reelMetaKey(uploadId), meta);
   return json(201, { ok: true, item: { id: reel.id, author: user, kind: 'reel', caption, name: reel.name, mime: reel.mime, size: reel.size, chunkCount: reel.chunkCount, likeCount: 0, liked: false, created: reel.created } });
