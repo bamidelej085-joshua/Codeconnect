@@ -1,0 +1,51 @@
+name: CodeConnect exact Preview device retest
+on:
+  push:
+    branches: [sora/editor-android-preview]
+    paths: [".github/workflows/android-preview-device.yml", "tests/monaco-android-page.mjs"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: CodeConnect-editor-repair-preview
+          github-token: ${{ github.token }}
+          run-id: 53111784653
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: CodeConnect-Android-APK
+          github-token: ${{ github.token }}
+          run-id: 53097807096
+          path: previous
+      - name: Confirm exact saved APK and enable KVM
+        run: |
+          echo 'e94e0fe58741ff97f058a167e5176920f52070be66a4d237198e5107549db609  candidate/app-debug.apk' | sha256sum -c
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          profile: pixel_4
+          disable-animations: true
+          script: |
+            adb install previous/app-debug.apk
+            adb install candidate/app-debug.apk
+            adb shell pm list packages | grep -Fx 'package:app.codeconnect.mobile'
+            adb shell pm list packages | grep -Fx 'package:app.codeconnect.mobile.preview'
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb shell am start -W -n app.codeconnect.mobile.preview/app.codeconnect.mobile.MainActivity
+            node tests/monaco-android-page.mjs
