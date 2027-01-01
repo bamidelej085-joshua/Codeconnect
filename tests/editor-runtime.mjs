@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const source = fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+const start = source.indexOf('function monacoActive()');
+const end = source.indexOf('function loadMonaco()', start);
+const badge = {dataset:{},textContent:''};
+let hidden = false, currentModel = null;
+const file = {id:'a'};
+const models = new Map();
+const context = vm.createContext({MON:{ed:{getModel:()=>currentModel},models},S:{file},P:{v:{editor:{mode:'full'}}}, $: id => id === '#editorEngine' ? badge : {classList:{contains:()=>hidden}}});
+vm.runInContext(source.slice(start,end),context);
+const active = ()=>vm.runInContext('monacoActive()',context);
+assert.equal(active(),false,'engine without a loaded file cannot report running');
+const model = {};
+models.set('a',model); currentModel=model;
+assert.equal(active(),true);
+context.S.file={id:'b'};
+assert.equal(active(),false,'switching files cannot read the previous file model');
+context.S.file=file; hidden=true; assert.equal(active(),false);
+hidden=false; context.P.v.editor.mode='line'; assert.equal(active(),false);
+context.P.v.editor.mode='full'; context.S.file={id:'a',bin:'x'}; assert.equal(active(),false);
+for(const [state,label] of [['idle','NO FILE'],['loading','LOADING'],['ready','MONACO'],['error','EDITOR ERROR']]){
+  vm.runInContext(`engineStatus('${state}')`,context);
+  assert.equal(badge.textContent,label);assert.equal(badge.dataset.state,state);
+}
+assert.match(source,/\.workspace, \.workspace\[data-panel="none"\] \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+assert.match(source,/if \(MON\.syncing \|\| !monacoActive\(\)\) return;/);
+assert.match(source,/if \(!S\.file \|\| S\.file\.id !== file\.id\) return;\n    engineStatus\('error'\)/);
+assert.match(source,/if \(hasText\) showMonaco\(S\.file\); else engineStatus\('idle'\)/);
+assert.match(fs.readFileSync(new URL('../.github/workflows/android-apk.yml',import.meta.url),'utf8'),/"site\/\*\*"/);
+const script = source.slice(source.indexOf('\n<script>\n')+9,source.lastIndexOf('</script>'));
+new vm.Script(script);
+console.log('Editor runtime guards, status, mobile grid, build path and JavaScript parse: PASS. This is not a browser or Android test.');
