@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "android-wrapper/**"
+      - "site/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
