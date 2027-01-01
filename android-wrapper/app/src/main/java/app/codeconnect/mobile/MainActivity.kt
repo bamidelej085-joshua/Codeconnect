@@ -32,6 +32,20 @@ class MainActivity : Activity() {
         web.settings.javaScriptCanOpenWindowsAutomatically = false
         web.settings.setSupportMultipleWindows(false)
         web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val uri = request.url
+                if (uri.host == "codeconnect13.lovable.app" && !uri.path.orEmpty().startsWith("/api")) {
+                    val assetPath = "site" + (uri.path?.ifEmpty { "/" } ?: "/")
+                    return try {
+                        val stream = assets.open(assetPath)
+                        val ext = assetPath.substringAfterLast('.', "")
+                        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+                        WebResourceResponse(mime, null, stream)
+                    } catch (_: Exception) { null }
+                }
+                return null
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (uri.scheme == "https" && (uri.host == "codeconnect13.lovable.app" || uri.host == "accounts.google.com")) return false
@@ -88,7 +102,10 @@ class MainActivity : Activity() {
             }
         }
         setContentView(web)
-        if (savedInstanceState == null) web.loadUrl(BuildConfig.CODECONNECT_URL) else web.restoreState(savedInstanceState)
+        if (savedInstanceState == null) {
+            val html = assets.open("site/index.html").bufferedReader().use { it.readText() }
+            web.loadDataWithBaseURL("https://codeconnect13.lovable.app/", html, "text/html", "UTF-8", null)
+        } else web.restoreState(savedInstanceState)
     }
 
     @Deprecated("Legacy activity result API required for broad Android compatibility")

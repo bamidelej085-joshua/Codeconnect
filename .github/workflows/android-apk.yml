@@ -32,6 +32,10 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Bundle refreshed web app and Monaco assets
+        run: |
+          mkdir -p android-wrapper/app/src/main/assets/site
+          cp -R site/. android-wrapper/app/src/main/assets/site/
       - name: Build installable debug APK
         run: gradle --no-daemon :app:assembleDebug
         working-directory: android-wrapper
