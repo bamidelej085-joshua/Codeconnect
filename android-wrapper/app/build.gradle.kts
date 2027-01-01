@@ -16,5 +16,11 @@ android {
         buildConfigField("String", "CODECONNECT_URL", "\"https://codeconnect13.lovable.app/app.html\"")
     }
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+
     buildFeatures { buildConfig = true }
 }
