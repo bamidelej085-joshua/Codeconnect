@@ -255,14 +255,34 @@ async function signalList(db, hash, user, after = '') {
   return json(200, { items: items.filter((x) => x.from !== user && (x.to === '*' || x.to === user) && (!after || x.id > after)) });
 }
 
-/* ---------- feed: posts and status. A status expires after 24 hours and then goes to the archive; old archive entries are removed after 30 days. ---------- */
+/* ---------- shared feed: posts, statuses and chunked short-video reels ---------- */
 const FEED_MAX = 500;
 const DAY = 24 * 60 * 60 * 1000;
-async function feedList(db) {
-  const now = Date.now();
-  return ((await db.get('feed')) || [])
-    .filter((x) => now - x.created < 30 * DAY)
-    .map((x) => ({ ...x, archived: x.kind === 'status' && now - x.created >= DAY }));   // a status is archived after 24 hours
+const REEL_CHUNK_BYTES = 1_500_000; // request size is per chunk; total reel size has no app-level cap
+const reelMetaKey = (id) => 'reel-upload:' + id + ':meta';
+const reelChunkKey = (id, index) => 'reel-upload:' + id + ':chunk:' + index;
+async function cleanReelAsset(db, id, count) {
+  const n = Number(count) || 0;
+  for (let start = 0; start < n; start += 64) {
+    await Promise.all(Array.from({ length: Math.min(64, n - start) }, (_, offset) => db.del(reelChunkKey(id, start + offset))));
+  }
+  await db.del(reelMetaKey(id));
+}
+async function activeFeedRecords(db) {
+  const now = Date.now(), records = (await db.get('feed')) || [];
+  const active = records.filter((x) => now - x.created < 30 * DAY);
+  const expired = records.filter((x) => now - x.created >= 30 * DAY);
+  if (active.length !== records.length) {
+    await db.set('feed', active);
+    for (const item of expired) if (item.kind === 'reel' && item.mediaId) await cleanReelAsset(db, item.mediaId, item.chunkCount);
+  }
+  return active;
+}
+async function feedList(db, user) {
+  return (await activeFeedRecords(db)).map((x) => {
+    const { likes, ...item } = x;
+    return { ...item, archived: x.kind === 'status' && Date.now() - x.created >= DAY, likeCount: Array.isArray(likes) ? likes.length : 0, liked: Array.isArray(likes) && likes.includes(user) };
+  });
 }
 async function feedAdd(db, user, body) {
   const kind = body.kind === 'post' ? 'post' : body.kind === 'status' ? 'status' : null;
@@ -270,17 +290,81 @@ async function feedAdd(db, user, body) {
   const text = String(body.text || '').trim();
   if (!text) return fail(400, 'Write something first');
   if (text.length > 1000) return fail(400, 'Keep it under 1000 characters');
-  const items = await feedList(db);
+  const items = await activeFeedRecords(db);
   items.push({ id: crypto.randomUUID(), author: user, kind, text, created: Date.now() });
   await db.set('feed', items.slice(-FEED_MAX));
   return json(201, { ok: true });
 }
+async function beginReelUpload(db, user, body) {
+  const size = Number(body.size), mime = String(body.mime || '');
+  if (!Number.isSafeInteger(size) || size < 1) return fail(400, 'Choose a video file');
+  if (!/^video\/[a-z0-9.+-]+$/i.test(mime)) return fail(400, 'Choose a supported video file');
+  const uploadId = crypto.randomUUID(), chunkCount = Math.ceil(size / REEL_CHUNK_BYTES);
+  const meta = { uploadId, owner: user, name: String(body.name || 'reel').slice(0, 240), mime, size, chunkBytes: REEL_CHUNK_BYTES, chunkCount, received: [], created: Date.now() };
+  await db.set(reelMetaKey(uploadId), meta);
+  return json(201, { uploadId, chunkBytes: meta.chunkBytes, chunkCount });
+}
+async function reelUploadStatus(db, user, uploadId) {
+  if (!/^[a-f0-9-]{36}$/i.test(uploadId)) return fail(400, 'That upload is not valid');
+  const meta = await db.get(reelMetaKey(uploadId));
+  if (!meta || meta.owner !== user) return fail(404, 'That upload was not found');
+  return json(200, { uploadId, chunkBytes: meta.chunkBytes, chunkCount: meta.chunkCount, received: meta.received || [] });
+}
+async function putReelChunk(db, user, uploadId, index, body) {
+  if (!/^[a-f0-9-]{36}$/i.test(uploadId)) return fail(400, 'That upload is not valid');
+  const meta = await db.get(reelMetaKey(uploadId));
+  if (!meta || meta.owner !== user) return fail(404, 'That upload was not found');
+  const i = Number(index), data = body && body.data;
+  if (!Number.isSafeInteger(i) || i < 0 || i >= meta.chunkCount) return fail(400, 'That video part is not valid');
+  if (typeof data !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)) return fail(400, 'That video part is not valid');
+  const bytes = Buffer.from(data, 'base64');
+  const expected = i === meta.chunkCount - 1 ? meta.size - i * meta.chunkBytes : meta.chunkBytes;
+  if (bytes.length !== expected) return fail(400, 'Video part size does not match the upload');
+  await db.set(reelChunkKey(uploadId, i), { data });
+  meta.received = [...new Set([...(meta.received || []), i])];
+  await db.set(reelMetaKey(uploadId), meta);
+  return json(200, { ok: true, index: i });
+}
+async function finishReelUpload(db, user, uploadId, body) {
+  if (!/^[a-f0-9-]{36}$/i.test(uploadId)) return fail(400, 'That upload is not valid');
+  const meta = await db.get(reelMetaKey(uploadId));
+  if (!meta || meta.owner !== user) return fail(404, 'That upload was not found');
+  if ((meta.received || []).length !== meta.chunkCount) return fail(409, 'Some video parts are still uploading');
+  const caption = String(body.caption || '').trim();
+  if (caption.length > 1000) return fail(400, 'Keep the caption under 1000 characters');
+  const items = await activeFeedRecords(db);
+  const reel = { id: crypto.randomUUID(), author: user, kind: 'reel', caption, mediaId: uploadId, name: meta.name, mime: meta.mime, size: meta.size, chunkBytes: meta.chunkBytes, chunkCount: meta.chunkCount, likes: [], created: Date.now() };
+  items.push(reel);
+  await db.set('feed', items.slice(-FEED_MAX));
+  meta.published = true;
+  await db.set(reelMetaKey(uploadId), meta);
+  return json(201, { ok: true, item: { id: reel.id, author: user, kind: 'reel', caption, name: reel.name, mime: reel.mime, size: reel.size, chunkCount: reel.chunkCount, likeCount: 0, liked: false, created: reel.created } });
+}
+async function getReelChunk(db, feedId, index) {
+  const items = await activeFeedRecords(db), reel = items.find((x) => x.id === feedId && x.kind === 'reel');
+  if (!reel) return fail(404, 'That reel is no longer available');
+  const i = Number(index);
+  if (!Number.isSafeInteger(i) || i < 0 || i >= reel.chunkCount) return fail(400, 'That video part is not valid');
+  const part = await db.get(reelChunkKey(reel.mediaId, i));
+  if (!part || typeof part.data !== 'string') return fail(404, 'That video part is missing');
+  return json(200, { data: part.data, mime: reel.mime, index: i });
+}
+async function toggleReelLike(db, user, id) {
+  const items = await activeFeedRecords(db), reel = items.find((x) => x.id === id && x.kind === 'reel');
+  if (!reel) return fail(404, 'That reel is no longer available');
+  const likes = new Set(Array.isArray(reel.likes) ? reel.likes : []);
+  if (likes.has(user)) likes.delete(user); else likes.add(user);
+  reel.likes = [...likes];
+  await db.set('feed', items);
+  return json(200, { liked: likes.has(user), likeCount: likes.size });
+}
 async function feedDelete(db, user, id) {
-  const items = await feedList(db);
+  const items = await activeFeedRecords(db);
   const item = items.find((x) => x.id === id);
   if (!item) return fail(404, 'That item is no longer here');
   if (item.author !== user) return fail(403, 'You can only remove your own items');
-  await db.set('feed', items.filter((x) => x !== item));
+  await db.set('feed', items.filter((x) => x.id !== id));
+  if (item.kind === 'reel' && item.mediaId) await cleanReelAsset(db, item.mediaId, item.chunkCount);
   return json(200, { ok: true });
 }
 
@@ -398,7 +482,18 @@ const handler = async (event) => {
     if (method === 'POST' && route === '/inbox/respond') return await respondInbox(db, user, body);
     if (method === 'GET' && route === '/billing') return await billingStatus(db, user);
     if (method === 'POST' && route === '/billing/verify') return await billingVerify(db, user, body);
-    if (method === 'GET' && route === '/feed') return json(200, { items: await feedList(db) });
+    if (method === 'POST' && route === '/feed/reels/uploads') return await beginReelUpload(db, user, body);
+    const uploadStatus = route.match(/^\/feed\/reels\/uploads\/([a-f0-9-]{36})$/i);
+    if (method === 'GET' && uploadStatus) return await reelUploadStatus(db, user, uploadStatus[1]);
+    const uploadChunk = route.match(/^\/feed\/reels\/uploads\/([a-f0-9-]{36})\/(\d+)$/i);
+    if (method === 'PUT' && uploadChunk) return await putReelChunk(db, user, uploadChunk[1], uploadChunk[2], body);
+    const uploadFinish = route.match(/^\/feed\/reels\/uploads\/([a-f0-9-]{36})\/finish$/i);
+    if (method === 'POST' && uploadFinish) return await finishReelUpload(db, user, uploadFinish[1], body);
+    const reelChunk = route.match(/^\/feed\/([a-f0-9-]{36})\/chunks\/(\d+)$/i);
+    if (method === 'GET' && reelChunk) return await getReelChunk(db, reelChunk[1], reelChunk[2]);
+    const reelLike = route.match(/^\/feed\/([a-f0-9-]{36})\/like$/i);
+    if (method === 'POST' && reelLike) return await toggleReelLike(db, user, reelLike[1]);
+    if (method === 'GET' && route === '/feed') return json(200, { items: await feedList(db, user) });
     if (method === 'POST' && route === '/feed') return await feedAdd(db, user, body);
     if (method === 'DELETE' && route.startsWith('/feed/')) return await feedDelete(db, user, route.slice('/feed/'.length));
     if (route.startsWith('/chat/')) {
