@@ -788,8 +788,16 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 
     <section class="ht hidden" data-tab="explore">
       <h2 class="page-title">Explore</h2>
-      <p class="meta">Filter by language or purpose, then add a library to your project in one tap.</p>
-      <div id="exploreBody"></div>
+      <p class="meta">Watch short videos, share a post, or add a library to your project.</p>
+      <div id="exploreBody">
+        <nav id="exploreNav" class="explore-subnav" aria-label="Explore sections">
+          <button type="button" data-explore-view="reels" class="active">Reels</button>
+          <button type="button" data-explore-view="posts">Posts</button>
+          <button type="button" data-explore-view="libraries">Code libraries</button>
+        </nav>
+        <div id="feedBody"></div>
+        <div id="exploreCatalog" class="hidden"></div>
+      </div>
     </section>
   </main>
 
@@ -2062,20 +2070,29 @@ function exploreMarkup() {
     <div class="pill-row" role="group" aria-label="Purpose">${purposes.map((p) => `<button type="button" class="pill-btn ${p === EXPLORE_PURPOSE ? 'on' : ''}" data-xpurpose="${esc(p)}">${esc(p)}</button>`).join('')}</div>
     <div class="explore-list">${cards}</div>`;
 }
-function renderExplore() {                                                                 // Home tab: feed, then catalogue
+function renderExplore() {
   const box = $('#exploreBody');
-  if (!$('#feedBody')) box.insertAdjacentHTML('afterbegin', '<div id="feedBody"></div>');
+  if (!box) return;
+  if (!$('#exploreNav')) box.insertAdjacentHTML('afterbegin', '<nav id="exploreNav" class="explore-subnav" aria-label="Explore sections"><button type="button" data-explore-view="reels">Reels</button><button type="button" data-explore-view="posts">Posts</button><button type="button" data-explore-view="libraries">Code libraries</button></nav>');
+  if (!$('#feedBody')) box.insertAdjacentHTML('beforeend', '<div id="feedBody"></div>');
   let cat = $('#exploreCatalog');
   if (!cat) { cat = document.createElement('div'); cat.id = 'exploreCatalog'; box.appendChild(cat); }
-  cat.innerHTML = exploreMarkup();
+  $$('#exploreNav button').forEach((b) => b.classList.toggle('active', b.dataset.exploreView === FEED_VIEW));
+  const libraries = FEED_VIEW === 'libraries';
+  $('#feedBody').classList.toggle('hidden', libraries);
+  cat.classList.toggle('hidden', !libraries);
+  if (libraries) cat.innerHTML = exploreMarkup();
+  else renderFeed();
 }
-function renderLeftExplore() { $('#leftExploreBody').innerHTML = exploreMarkup(); } // left panel
+function renderLeftExplore() { $('#leftExploreBody').innerHTML = exploreMarkup(); }
 function redrawExplore() { renderExplore(); renderLeftExplore(); }
 document.addEventListener('click', (e) => {
+  const view = e.target.closest && e.target.closest('[data-explore-view]');
+  if (view) { FEED_VIEW = view.dataset.exploreView; return renderExplore(); }
   const l = e.target.closest && e.target.closest('[data-xlang]'); if (l) { EXPLORE_LANG = l.dataset.xlang; return redrawExplore(); }
   const p = e.target.closest && e.target.closest('[data-xpurpose]'); if (p) { EXPLORE_PURPOSE = p.dataset.xpurpose; return redrawExplore(); }
-  const a = e.target.closest && e.target.closest('[data-xadd]'); if (a) return addLibrary(EXPLORE.find((x) => x.id === a.dataset.xadd));
-  const y = e.target.closest && e.target.closest('[data-xpy]'); if (y) return installPyPackage(EXPLORE.find((x) => x.id === y.dataset.xpy));
+  const add = e.target.closest && e.target.closest('[data-xadd]'); if (add) return addLibrary(EXPLORE.find((x) => x.id === add.dataset.xadd));
+  const py = e.target.closest && e.target.closest('[data-xpy]'); if (py) return installPyPackage(EXPLORE.find((x) => x.id === py.dataset.xpy));
 });
 /* downloads the file into the project under vendor/, and says how to link it */
 async function addLibrary(item) {
@@ -2659,55 +2676,204 @@ $('#managerBody').addEventListener('click', (e) => {
   if (k === 'clear' && confirm('Clear the activity log? This cannot be undone.')) { S.data.audit = []; saveSoon(); renderManager(); }
 });
 
-/* ---------- Posts and Status, with the archive. The feed is shared by everyone signed in. ---------- */
+/* ---------- Explore: short reels, text posts and code libraries ---------- */
 let FEED = [];
+let FEED_VIEW = 'reels';
+const REEL_URLS = new Map();
+const REEL_LOADS = new Map();
 const DAY_MS = 24 * 60 * 60 * 1000;
 async function renderFeed() {
   const box = $('#feedBody');
   if (!box) return;
-  const r = await api('GET', '/feed');
-  FEED = r.ok ? r.body.items : [];
+  const view = FEED_VIEW;
+  if (view === 'reels') {
+    box.innerHTML = \`
+      <div class="reels-shell">
+        <section class="set-card reel-compose">
+          <h3>Share a reel</h3>
+          <p class="meta">Upload a video and add a caption. Uploads are sent in chunks, with no app-level file-size cap; your storage, network and device still have practical limits.</p>
+          <form id="reelUploadForm">
+            <label class="field">Caption<textarea name="caption" rows="3" maxlength="1000" placeholder="Add a caption…"></textarea></label>
+            <label class="field">Video file<input id="reelFile" name="video" type="file" accept="video/*" required></label>
+            <p id="reelFileInfo" class="meta">Choose a video from your device.</p>
+            <div id="reelProgress" class="reel-progress" aria-live="polite"></div>
+            <button class="primary" type="submit">Publish reel</button>
+          </form>
+        </section>
+        <section aria-label="Reels feed"><div id="reelList" class="reels-list"><div class="reel-empty">Loading reels…</div></div></section>
+      </div>\`;
+  } else {
+    box.innerHTML = \`
+      <section class="set-card feed-card">
+        <div class="plugin-section-head"><div><h3>Posts and status</h3><p class="meta">Statuses move to the archive after 24 hours. Posts stay in the shared feed.</p></div></div>
+        <form id="feedForm" class="feed-form">
+          <select name="kind" aria-label="Post type"><option value="status">Status (24 hours)</option><option value="post">Post</option></select>
+          <textarea name="text" maxlength="1000" rows="2" placeholder="What are you working on?" aria-label="Text" required></textarea>
+          <button class="primary small" type="submit">Share</button>
+        </form>
+        <p id="feedError" class="error" role="alert"></p>
+        <h4>Status</h4><div id="statusFeed"></div>
+        <h4>Posts</h4><div id="postsFeed"></div>
+        <details class="archive"><summary>Archive (statuses older than 24 hours)</summary><div id="archiveFeed"></div></details>
+      </section>\`;
+  }
+  let r;
+  try { r = await api('GET', '/feed'); }
+  catch (err) { if (FEED_VIEW === view) box.innerHTML = '<div class="reel-empty">Could not load Explore. Check your connection and try again.</div>'; return; }
+  if (FEED_VIEW !== view || !$('#feedBody')) return;
+  if (!r.ok) { box.innerHTML = '<div class="reel-empty">Could not load the shared feed. Please try again.</div>'; return; }
+  FEED = r.body.items || [];
+  if (view === 'reels') {
+    const reels = FEED.filter((x) => x.kind === 'reel').sort((a, b) => b.created - a.created);
+    const list = $('#reelList');
+    list.innerHTML = reels.length ? reels.map((x) => \`
+      <article class="reel-card" data-reel-id="\${esc(x.id)}" data-reel-chunks="\${Number(x.chunkCount) || 0}" data-reel-mime="\${esc(x.mime || 'video/mp4')}">
+        <video playsinline muted loop preload="none" aria-label="Reel by \${esc(x.author)}" data-reel-video></video>
+        <div class="reel-gradient"><div class="reel-copy"><b>@\${esc(x.author)} · \${esc(fmtRel(x.created))}</b><p>\${esc(x.caption || '')}</p></div>
+          <div class="reel-actions"><button class="reel-action \${x.liked ? 'active' : ''}" type="button" data-reel-like="\${esc(x.id)}" aria-label="Like reel" aria-pressed="\${x.liked ? 'true' : 'false'}">♥<small>\${Number(x.likeCount) || 0}</small></button><button class="reel-action" type="button" data-reel-mute="\${esc(x.id)}" aria-label="Turn sound on">🔇</button>\${x.author === S.me ? \`<button class="reel-action" type="button" data-feed-del="\${esc(x.id)}" aria-label="Remove reel">×</button>\` : ''}</div>
+        </div>
+        <div class="reel-loading" data-reel-loading>Loading video…</div>
+      </article>\`).join('') : '<div class="reel-empty"><div><h3>No reels yet</h3><p class="meta">Choose a video above to publish the first one.</p></div></div>';
+    bindReelPlayers(list);
+    return;
+  }
+  const item = (x) => \`<div class="notif-card feed-item"><div class="notif-top"><b>\${esc(x.author)}\${x.author === S.me ? ' (you)' : ''}</b><span class="meta">\${esc(fmtRel(x.created))}</span></div><p>\${esc(x.text)}</p>\${x.author === S.me ? \`<div class="row-btns"><button class="small-btn ghost" type="button" data-feed-del="\${esc(x.id)}">Remove</button></div>\` : ''}</div>\`;
   const posts = FEED.filter((x) => x.kind === 'post').sort((a, b) => b.created - a.created);
   const active = FEED.filter((x) => x.kind === 'status' && !x.archived).sort((a, b) => b.created - a.created);
-  const archive = FEED.filter((x) => x.archived).sort((a, b) => b.created - a.created);
-  const item = (x) => `
-    <div class="notif-card feed-item">
-      <div class="notif-top"><b>${esc(x.author)}${x.author === S.me ? ' (you)' : ''}</b><span class="meta">${esc(fmtRel(x.created))}</span></div>
-      <p>${esc(x.text)}</p>
-      ${x.author === S.me ? `<div class="row-btns"><button class="small-btn ghost" type="button" data-feed-del="${esc(x.id)}">Remove</button></div>` : ''}
-    </div>`;
-  box.innerHTML = `
-    <section class="set-card feed-card">
-      <h3>Posts and status</h3>
-      <p class="meta">A status is shown for 24 hours, then moves to the archive. A post stays on the feed. Text only.</p>
-      <form id="feedForm" class="feed-form">
-        <select name="kind" aria-label="Kind"><option value="status">Status (24 hours)</option><option value="post">Post</option></select>
-        <textarea name="text" maxlength="1000" rows="2" placeholder="What are you working on?" aria-label="Text" required></textarea>
-        <button class="primary small" type="submit">Share</button>
-      </form>
-      <p id="feedError" class="error" role="alert"></p>
-      <h4>Status</h4>${active.length ? active.map(item).join('') : '<p class="meta">No status right now.</p>'}
-      <h4>Posts</h4>${posts.length ? posts.map(item).join('') : '<p class="meta">No posts yet.</p>'}
-      <details class="archive"><summary>Archive (statuses older than 24 hours)</summary>${archive.length ? archive.map(item).join('') : '<p class="meta">Nothing archived yet.</p>'}</details>
-    </section>`;
+  const archive = FEED.filter((x) => x.kind === 'status' && x.archived).sort((a, b) => b.created - a.created);
+  $('#statusFeed').innerHTML = active.length ? active.map(item).join('') : '<p class="meta">No status right now.</p>';
+  $('#postsFeed').innerHTML = posts.length ? posts.map(item).join('') : '<p class="meta">No posts yet.</p>';
+  $('#archiveFeed').innerHTML = archive.length ? archive.map(item).join('') : '<p class="meta">Nothing archived yet.</p>';
 }
+function bytesToBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+function base64ToBytes(value) {
+  const binary = atob(value), bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+async function loadReelVideo(card) {
+  const id = card.dataset.reelId;
+  if (!id || REEL_LOADS.has(id)) return REEL_LOADS.get(id);
+  const promise = (async () => {
+    const chunks = Number(card.dataset.reelChunks), parts = [];
+    for (let i = 0; i < chunks; i++) {
+      const r = await api('GET', \`/feed/\${encodeURIComponent(id)}/chunks/\${i}\`);
+      if (!r.ok || !r.body.data) throw new Error(r.body.error || 'Could not load this reel.');
+      parts.push(base64ToBytes(r.body.data));
+    }
+    const video = card.querySelector('[data-reel-video]');
+    const url = URL.createObjectURL(new Blob(parts, { type: card.dataset.reelMime || 'video/mp4' }));
+    REEL_URLS.set(id, url);
+    video.src = url;
+    video.load();
+    const loading = card.querySelector('[data-reel-loading]');
+    if (loading) loading.remove();
+    if (card.getBoundingClientRect().top < window.innerHeight && card.getBoundingClientRect().bottom > 0) video.play().catch(() => {});
+  })().catch((err) => {
+    const loading = card.querySelector('[data-reel-loading]');
+    if (loading) loading.textContent = err.message || 'Could not load this reel.';
+  }).finally(() => REEL_LOADS.delete(id));
+  REEL_LOADS.set(id, promise);
+  return promise;
+}
+function bindReelPlayers(list) {
+  list.querySelectorAll('[data-reel-video]').forEach((video) => {
+    video.addEventListener('click', () => video.paused ? video.play().catch(() => {}) : video.pause());
+  });
+  if (!('IntersectionObserver' in window)) {
+    list.querySelectorAll('.reel-card').forEach((card) => loadReelVideo(card));
+    return;
+  }
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const video = entry.target.querySelector('[data-reel-video]');
+      if (entry.isIntersecting) {
+        loadReelVideo(entry.target);
+        if (video?.src) video.play().catch(() => {});
+      } else if (video) video.pause();
+    }
+  }, { root: list, threshold: 0.62 });
+  list.querySelectorAll('.reel-card').forEach((card) => observer.observe(card));
+}
+async function uploadReel(form) {
+  const file = $('#reelFile').files?.[0];
+  const caption = form.elements.caption.value.trim();
+  if (!file) return toast('Choose a video first', 'error');
+  const progress = $('#reelProgress'), button = form.querySelector('[type="submit"]');
+  button.disabled = true;
+  try {
+    progress.textContent = 'Preparing chunked upload…';
+    const start = await api('POST', '/feed/reels/uploads', { name: file.name, mime: file.type || 'video/mp4', size: file.size });
+    if (!start.ok) throw new Error(start.body.error || 'Could not start the upload');
+    const { uploadId, chunkBytes, chunkCount } = start.body;
+    for (let i = 0; i < chunkCount; i++) {
+      const bytes = new Uint8Array(await file.slice(i * chunkBytes, Math.min(file.size, (i + 1) * chunkBytes)).arrayBuffer());
+      const data = bytesToBase64(bytes);
+      let result, tries = 0;
+      do { result = await api('PUT', \`/feed/reels/uploads/\${uploadId}/\${i}\`, { data }); tries++; } while (!result.ok && tries < 3 && result.status >= 500);
+      if (!result.ok) throw new Error(result.body.error || \`Upload paused at part \${i + 1} of \${chunkCount}\`);
+      progress.textContent = \`Uploading video: \${Math.round((i + 1) / chunkCount * 100)}% (\${fmtSize(file.size)})\`;
+    }
+    progress.textContent = 'Publishing reel…';
+    const finish = await api('POST', \`/feed/reels/uploads/\${uploadId}/finish\`, { caption });
+    if (!finish.ok) throw new Error(finish.body.error || 'Could not publish the reel');
+    form.reset();
+    $('#reelFileInfo').textContent = 'Choose a video from your device.';
+    toast('Reel published', 'ok');
+    renderFeed();
+  } catch (err) {
+    progress.textContent = err.message || 'Upload failed. You can try again.';
+    notify('Reel upload paused', progress.textContent, 'error');
+  } finally { button.disabled = false; }
+}
+
 $('#exploreBody').addEventListener('submit', async (e) => {
+  if (e.target.id === 'reelUploadForm') { e.preventDefault(); return uploadReel(e.target); }
   if (e.target.id !== 'feedForm') return;
   e.preventDefault();
-  const f = e.target;
-  const err = $('#feedError');
+  const f = e.target, err = $('#feedError');
   err.textContent = '';
-  const r = await api('POST', '/feed', { kind: f.kind.value, text: f.text.value });
+  const r = await api('POST', '/feed', { kind: f.elements.kind.value, text: f.elements.text.value });
   if (!r.ok) { err.textContent = r.body.error || 'Could not share that'; return; }
-  auditLog('Shared on the feed', f.kind.value);
+  auditLog('Shared on the feed', f.elements.kind.value);
   renderFeed();
 });
+$('#exploreBody').addEventListener('change', (e) => {
+  if (e.target.id === 'reelFile') {
+    const f = e.target.files?.[0];
+    $('#reelFileInfo').textContent = f ? f.name + ' · ' + fmtSize(f.size) : 'Choose a video from your device.';
+  }
+});
 $('#exploreBody').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-feed-del]');
-  if (!b) return;
-  const r = await api('DELETE', '/feed/' + encodeURIComponent(b.dataset.feedDel));
-  if (!r.ok) return toast(r.body.error || 'Could not remove it', 'error');
-  renderFeed();
+  const like = e.target.closest('[data-reel-like]');
+  if (like) {
+    like.disabled = true;
+    try {
+      const r = await api('POST', '/feed/' + encodeURIComponent(like.dataset.reelLike) + '/like', {});
+      if (!r.ok) throw new Error(r.body.error || 'Could not update the like');
+      like.classList.toggle('active', r.body.liked);
+      like.setAttribute('aria-pressed', r.body.liked ? 'true' : 'false');
+      like.innerHTML = '♥<small>' + Number(r.body.likeCount || 0) + '</small>';
+    } catch (err) { toast(err.message || 'Could not update the like', 'error'); }
+    finally { like.disabled = false; }
+    return;
+  }
+  const mute = e.target.closest('[data-reel-mute]');
+  if (mute) {
+    const video = mute.closest('.reel-card')?.querySelector('video');
+    if (video) { video.muted = !video.muted; mute.textContent = video.muted ? '🔇' : '🔊'; mute.setAttribute('aria-label', video.muted ? 'Turn sound on' : 'Mute video'); }
+    return;
+  }
+  const remove = e.target.closest('[data-feed-del]');
+  if (remove) {
+    const r = await api('DELETE', '/feed/' + encodeURIComponent(remove.dataset.feedDel));
+    if (!r.ok) return toast(r.body.error || 'Could not remove it', 'error');
+    renderFeed();
+  }
 });
 
 /* ---------- first-time tour: short, skippable, shown once per account ---------- */
