@@ -3967,7 +3967,7 @@ async function updateCallSecurity() {
   const codeEl = panel?.querySelector('#ccCallSafety'), securityEl = panel?.querySelector('#ccCallSecurity');
   if (!callPC?.localDescription || !callPC?.remoteDescription || !codeEl || !securityEl) return;
   const fingerprints = [callPC.localDescription.sdp, callPC.remoteDescription.sdp]
-    .flatMap((sdp) => [...sdp.matchAll(/^a=fingerprint:([^\\s]+)\\s+([^\\r\\n]+)/gim)].map((m) => m[1].toLowerCase() + ' ' + m[2].toLowerCase()))
+    .flatMap((sdp) => [...sdp.matchAll(/^a=fingerprint:([^\s]+)\s+([^\r\n]+)/gim)].map((m) => m[1].toLowerCase() + ' ' + m[2].toLowerCase()))
     .sort();
   if (fingerprints.length < 2) { securityEl.textContent = 'Encrypted media connected'; codeEl.textContent = 'Safety number unavailable'; return; }
   try {
