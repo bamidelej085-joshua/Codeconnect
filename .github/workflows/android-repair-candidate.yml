@@ -1,0 +1,103 @@
+name: CodeConnect Android repair candidate
+on:
+  push:
+    branches: [sora/editor-android-candidate]
+    paths: [".github/workflows/android-repair-candidate.yml", "android-wrapper/**", "site/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Bundle repaired editor and compile
+        run: |
+          mkdir -p android-wrapper/app/src/main/assets/site
+          cp -R site/. android-wrapper/app/src/main/assets/site/
+          cd android-wrapper
+          gradle --no-daemon :app:assembleDebug
+      - name: Validate APK exact assets, manifest and certificate
+        run: |
+          APK=android-wrapper/app/build/outputs/apk/debug/app-debug.apk
+          unzip -tq "$APK"
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile, hashlib
+          apk=Path("android-wrapper/app/build/outputs/apk/debug/app-debug.apk")
+          with zipfile.ZipFile(apk) as z:
+              files = [p for p in Path("site").rglob("*") if p.is_file()]
+              for p in files:
+                  assert z.read("assets/"+str(p)) == p.read_bytes(), str(p)
+              for p in ("site/vendor/monaco/vs/loader.js","site/vendor/monaco/vs/editor/editor.main.js","site/vendor/monaco/vs/base/worker/workerMain.js","site/index.html"):
+                  assert z.getinfo("assets/"+p).file_size > 0, p
+              print("Verified exact bytes for",len(files),"bundled files")
+          print("APK SHA256", hashlib.sha256(apk.read_bytes()).hexdigest())
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 5
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CodeConnect-editor-repair-candidate
+          path: android-wrapper/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Download exact previous Android artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: CodeConnect-Android-APK
+          github-token: ${{ github.token }}
+          run-id: 53097807096
+          path: previous
+      - name: Compare candidate certificate with previous APK
+        run: |
+          APK=android-wrapper/app/build/outputs/apk/debug/app-debug.apk
+          cert() { "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$1" | grep 'Signer #1 certificate SHA-256 digest:'; }
+          OLD="$(cert previous/app-debug.apk)"
+          NEW="$(cert "$APK")"
+          echo "Previous $OLD"
+          echo "Candidate $NEW"
+          if [ "$OLD" = "$NEW" ]; then echo "SIGNER_MATCH=true"; else echo "SIGNER_MATCH=false; do not promise upgrade compatibility"; fi
+  device:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: CodeConnect-editor-repair-candidate
+          path: candidate
+      - name: Install test client
+        run: npm install --no-save --package-lock=false playwright@1.62.1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          profile: pixel_4
+          disable-animations: true
+          script: |
+            adb install candidate/app-debug.apk
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb shell am start -W -n app.codeconnect.mobile/.MainActivity
+            node tests/monaco-android.mjs
