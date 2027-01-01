@@ -3956,19 +3956,38 @@ function callPanel() {
   if (panel) return panel;
   panel = document.createElement('div'); panel.id = 'ccCallPanel';
   panel.style.cssText = 'position:fixed;z-index:99999;inset:0;background:#101827ee;display:none;align-items:center;justify-content:center;padding:18px;color:white';
-  panel.innerHTML = `<div style="width:min(720px,100%);background:#172235;border:1px solid #ffffff30;border-radius:18px;padding:16px;display:grid;gap:12px"><div style="display:flex;justify-content:space-between;align-items:center"><b id="ccCallTitle">Call</b><button id="ccHangup" class="small-btn">End call</button></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"><video id="ccRemoteVideo" autoplay playsinline style="width:100%;min-height:180px;background:#080d16;border-radius:12px"></video><video id="ccLocalVideo" autoplay muted playsinline style="width:100%;min-height:180px;background:#080d16;border-radius:12px"></video></div><div id="ccCallStatus" class="meta" style="color:#cbd5e1">Connecting…</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="ccMute" class="small-btn">Mute microphone</button><button id="ccStopShare" class="small-btn">Stop sharing</button></div></div>`;
+  panel.innerHTML = `<div style="width:min(720px,100%);background:#172235;border:1px solid #ffffff30;border-radius:18px;padding:16px;display:grid;gap:12px"><div style="display:flex;justify-content:space-between;align-items:center"><b id="ccCallTitle">Call</b><button id="ccHangup" class="small-btn">End call</button></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"><video id="ccRemoteVideo" autoplay playsinline style="width:100%;min-height:180px;background:#080d16;border-radius:12px"></video><video id="ccLocalVideo" autoplay muted playsinline style="width:100%;min-height:180px;background:#080d16;border-radius:12px"></video></div><div id="ccCallStatus" class="meta" style="color:#cbd5e1">Connecting…</div><div style="padding:12px 14px;border:1px solid #54d89a55;background:#0d2a20;border-radius:12px;display:grid;gap:5px"><strong id="ccCallSecurity">Setting up encrypted media…</strong><span style="font-size:13px;color:#cbd5e1">Compare this safety number with the other person through a separate trusted channel to check who answered.</span><code id="ccCallSafety" style="font-size:18px;letter-spacing:.12em;width:max-content">Waiting for secure connection</code></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="ccMute" class="small-btn">Mute microphone</button><button id="ccStopShare" class="small-btn">Stop sharing</button></div></div>`;
   document.body.appendChild(panel); panel.querySelector('#ccHangup').onclick = () => endCall(true);
   panel.querySelector('#ccMute').onclick = () => { const t = callStream?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; panel.querySelector('#ccMute').textContent = t.enabled ? 'Mute microphone' : 'Unmute microphone'; } };
   panel.querySelector('#ccStopShare').onclick = () => stopScreenShare(); return panel;
 }
 function showCall(title, status='Connecting…') { const p = callPanel(); p.style.display = 'flex'; p.querySelector('#ccCallTitle').textContent = title; p.querySelector('#ccCallStatus').textContent = status; }
+async function updateCallSecurity() {
+  const panel = document.getElementById('ccCallPanel');
+  const codeEl = panel?.querySelector('#ccCallSafety'), securityEl = panel?.querySelector('#ccCallSecurity');
+  if (!callPC?.localDescription || !callPC?.remoteDescription || !codeEl || !securityEl) return;
+  const fingerprints = [callPC.localDescription.sdp, callPC.remoteDescription.sdp]
+    .flatMap((sdp) => [...sdp.matchAll(/^a=fingerprint:([^\\s]+)\\s+([^\\r\\n]+)/gim)].map((m) => m[1].toLowerCase() + ' ' + m[2].toLowerCase()))
+    .sort();
+  if (fingerprints.length < 2) { securityEl.textContent = 'Encrypted media connected'; codeEl.textContent = 'Safety number unavailable'; return; }
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fingerprints.join('|')));
+    const value = new DataView(digest).getUint32(0) % 100000000;
+    const number = String(value).padStart(8, '0');
+    securityEl.textContent = 'Encrypted media connected';
+    codeEl.textContent = number.slice(0, 4) + ' ' + number.slice(4);
+  } catch {
+    securityEl.textContent = 'Encrypted media connected';
+    codeEl.textContent = 'Safety number unavailable';
+  }
+}
 async function signalSend(type, payload, to=callPeer) { if (!LIVE.hash) return; const r = await api('POST', `/signal/${LIVE.hash}`, { type, payload, to: to || '*' }); if (!r.ok) throw new Error(r.body.error || 'Call signaling failed'); }
 function makePeer() {
   const pc = new RTCPeerConnection(rtcConfig); callPC = pc;
   callStream?.getTracks().forEach((t) => pc.addTrack(t, callStream));
   pc.ontrack = (e) => { const stream = e.streams[0]; callRemote = stream; const v = callPanel().querySelector('#ccRemoteVideo'); v.srcObject = stream; };
   pc.onicecandidate = (e) => { if (e.candidate) signalSend('candidate', e.candidate.toJSON()).catch(console.warn); };
-  pc.onconnectionstatechange = () => { const st = pc.connectionState; const el = document.querySelector('#ccCallStatus'); if (el) el.textContent = st === 'connected' ? 'Connected peer-to-peer' : st; if (['failed','closed'].includes(st)) endCall(false); };
+  pc.onconnectionstatechange = () => { const st = pc.connectionState; const el = document.querySelector('#ccCallStatus'); if (el) el.textContent = st === 'connected' ? 'Connected peer-to-peer' : st; if (st === 'connected') updateCallSecurity(); if (['failed','closed'].includes(st)) endCall(false); };
   return pc;
 }
 async function beginCall(mode, screen=false) {
