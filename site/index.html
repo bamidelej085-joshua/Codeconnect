@@ -4727,39 +4727,116 @@ function setAccount() {
   };
   $('#acSignOut').onclick = () => { closeSettings(); logout(); };
 }
+const PLUGIN_STARTERS = [
+  { id: 'word-count', name: 'Word counter', desc: 'Count words in the open text file from the command palette.', code: "cc.command('word-count','Count words',()=>{const f=cc.getFile();if(!f)return cc.toast('Open a text file first');const n=f.content.trim()?f.content.trim().split(/\\s+/).length:0;cc.toast(n+' words in '+f.name)});" },
+  { id: 'todo-count', name: 'TODO finder', desc: 'Count TODO markers in the open file.', code: "cc.command('todo-count','Count TODO markers',()=>{const f=cc.getFile();if(!f)return cc.toast('Open a text file first');const n=(f.content.match(/TODO/g)||[]).length;cc.toast(n+' TODO markers in '+f.name)});" },
+];
+let pluginEditIndex = null;
 function setPlugins() {
-  $('#setBody').innerHTML = `
-    <section class="set-card"><h3>Plugins</h3>
-      <p class="warn">Plugins run inside this app with full access to your work. Add only code you trust.</p>
-      <div class="plugin-list">${S.data.plugins.map((p, i) => `
-        <div class="plugin-row"><label class="check"><input type="checkbox" data-plug="${i}" ${p.enabled ? 'checked' : ''}> <b>${esc(p.name)}</b></label>
-        <button class="small-btn ghost" data-plugdel="${i}">Remove</button></div>`).join('') || '<p class="meta">No plugins yet.</p>'}</div>
-    </section>
-    <section class="set-card"><h3>Add a plugin</h3>
-      <label class="field">Name<input id="plName" maxlength="30" placeholder="e.g. Word counter"></label>
-      <label class="field">Code<textarea id="plCode" rows="7" placeholder="cc.command('count', 'Count words', () => cc.toast(String(cc.getFile().content.split(/\\s+/).length)));"></textarea></label>
-      <div class="row-btns"><button class="small-btn" id="plAdd">Add plugin</button></div>
-      <p class="meta">Plugin API: <code>cc.command(id, label, fn)</code>, <code>cc.toast(text)</code>, <code>cc.notify(title, body)</code>, <code>cc.getFile()</code>, <code>cc.setFile(text)</code>, <code>cc.onSave(fn)</code>.</p>
-    </section>`;
+  const plugins = S.data.plugins || [];
+  const editing = pluginEditIndex == null ? null : plugins[pluginEditIndex];
+  $('#setBody').innerHTML = \`
+    <div class="plugin-page">
+      <section class="plugin-hero">
+        <div><h2>Plugins and tools</h2><p>Add editor commands, manage the scripts you installed, and start from small examples. Imported plugins are disabled until you turn them on.</p></div>
+        <div class="plugin-stats"><div class="plugin-stat"><b>\${plugins.length}</b><span>Installed</span></div><div class="plugin-stat"><b>\${plugins.filter((p) => p.enabled).length}</b><span>Enabled</span></div></div>
+      </section>
+      <section class="set-card">
+        <div class="plugin-section-head"><div><h3>Your plugins</h3><p class="meta">Enable, inspect, edit, export, or remove a plugin.</p></div>
+          <div class="plugin-toolbar"><button class="small-btn" id="plImport" type="button">Import plugin</button><input id="plImportFile" type="file" accept=".json,application/json" hidden><button class="small-btn ghost" id="plExportAll" type="button" \${plugins.length ? '' : 'disabled'}>Export all</button></div>
+        </div>
+        <div class="plugin-grid">\${plugins.map((p, i) => \`
+          <article class="plugin-card">
+            <div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">◇</span><div class="plugin-copy"><h4>\${esc(p.name || 'Unnamed plugin')}</h4><p>\${p.enabled ? 'Enabled in this account' : 'Installed and turned off'} · \${String(p.code || '').length.toLocaleString()} characters</p></div>
+              <label class="plugin-switch"><input type="checkbox" data-plug="\${i}" \${p.enabled ? 'checked' : ''} aria-label="Enable \${esc(p.name || 'plugin')}"><span>On</span></label>
+            </div>
+            <div class="plugin-status"><span class="tag">\${p.starter ? 'CodeConnect starter' : 'Local script'}</span><span class="tag">Command palette</span></div>
+            <details class="plugin-source"><summary>Review plugin source</summary><pre>\${esc(p.code || '')}</pre></details>
+            <div class="plugin-card-actions"><button class="small-btn" type="button" data-plugedit="\${i}">Edit</button><button class="small-btn ghost" type="button" data-plexport="\${i}">Export</button><button class="small-btn danger" type="button" data-plugdel="\${i}">Remove</button></div>
+          </article>\`).join('') || '<div class="plugin-empty">No plugins installed yet. Add a starter below or create one yourself.</div>'}</div>
+        <p class="plugin-warning"><b>Trust and safety:</b> plugins execute JavaScript in the CodeConnect page and can access the signed-in session. Only enable code you wrote or have reviewed. This version does not sandbox third-party scripts.</p>
+      </section>
+      <section class="set-card">
+        <div class="plugin-section-head"><div><h3>Starter plugins</h3><p class="meta">Small examples you can inspect and edit after installing.</p></div><input id="plSearch" type="search" placeholder="Find a starter" aria-label="Find starter plugins"></div>
+        <div class="plugin-starter-grid">\${PLUGIN_STARTERS.map((p) => {
+          const installed = plugins.some((x) => x.starter === p.id);
+          return \`<article class="plugin-card plugin-starter" data-starter-card="\${esc(p.id)}"><div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">◇</span><div class="plugin-copy"><h4>\${esc(p.name)}</h4><p>\${esc(p.desc)}</p></div></div><button class="small-btn \${installed ? 'ghost' : ''}" type="button" data-pluginstall="\${esc(p.id)}" \${installed ? 'disabled' : ''}>\${installed ? 'Installed' : 'Add starter'}</button></article>\`;
+        }).join('')}</div>
+      </section>
+      <section class="set-card plugin-editor">
+        <div class="plugin-section-head"><div><h3>\${editing ? 'Edit plugin' : 'Create a plugin'}</h3><p class="meta">A plugin registers commands for the CodeConnect command palette.</p></div>\${editing ? '<button class="small-btn ghost" type="button" id="plCancel">Cancel edit</button>' : ''}</div>
+        <label class="field">Plugin name<input id="plName" maxlength="60" value="\${esc(editing?.name || '')}" placeholder="e.g. Word counter"></label>
+        <label class="field">Plugin code<textarea id="plCode" rows="10" spellcheck="false" placeholder="cc.command('count', 'Count words', () => { const file = cc.getFile(); if (file) cc.toast(String(file.content.length)); });">\${esc(editing?.code || '')}</textarea></label>
+        <div class="row-btns"><button class="primary" id="plSave" type="button">\${editing ? 'Save plugin' : 'Add plugin'}</button></div>
+        <details class="plugin-api"><summary>Plugin API reference</summary><p><code>cc.command(id, label, fn)</code> registers a command. <code>cc.toast(text)</code> shows a message. <code>cc.notify(title, body)</code> adds a notification. <code>cc.getFile()</code> reads the open text file. <code>cc.setFile(text)</code> replaces the open file. <code>cc.onSave(fn)</code> runs a hook before each account save.</p></details>
+      </section>
+    </div>\`;
 }
-$('#setBody').addEventListener('click', (e) => {
-  if (e.target.id === 'plAdd') {
-    const name = $('#plName').value.trim();
-    const code = $('#plCode').value;
+function downloadPluginBundle(filename, value) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function validatePlugin(input) {
+  const name = String(input?.name || '').trim();
+  const code = String(input?.code || '');
+  if (!name || !code.trim()) throw new Error('A plugin needs a name and code.');
+  new Function('cc', code);
+  return { ...input, id: uid(), name: name.slice(0, 60), code, enabled: false };
+}
+$('#setBody').addEventListener('click', async (e) => {
+  if (e.target.id === 'plSave') {
+    const name = $('#plName').value.trim(), code = $('#plCode').value;
     if (!name || !code.trim()) return toast('Give the plugin a name and some code', 'error');
     try { new Function('cc', code); } catch (err) { return notify('Plugin has a syntax error', err.message, 'error'); }
-    S.data.plugins.push({ id: uid(), name, code, enabled: true });
-    saveNow(); loadPlugins(); setPlugins(); notify('Plugin added', name, 'success');
+    if (pluginEditIndex == null) S.data.plugins.push({ id: uid(), name: name.slice(0, 60), code, enabled: true });
+    else { const old = S.data.plugins[pluginEditIndex]; S.data.plugins[pluginEditIndex] = { ...old, name: name.slice(0, 60), code }; }
+    pluginEditIndex = null; saveNow(); loadPlugins(); setPlugins(); notify('Plugin saved', name, 'success'); return;
+  }
+  if (e.target.id === 'plCancel') { pluginEditIndex = null; return setPlugins(); }
+  if (e.target.id === 'plImport') { $('#plImportFile').click(); return; }
+  if (e.target.id === 'plExportAll') { downloadPluginBundle('codeconnect-plugins.json', { format: 'CodeConnect plugins', version: 1, plugins: S.data.plugins.map(({ id, name, code, enabled, starter }) => ({ id, name, code, enabled, starter })) }); return; }
+  const install = e.target.closest('[data-pluginstall]');
+  if (install) {
+    const starter = PLUGIN_STARTERS.find((p) => p.id === install.dataset.pluginstall);
+    if (!starter || S.data.plugins.some((p) => p.starter === starter.id)) return;
+    try { new Function('cc', starter.code); } catch (err) { return notify('Starter plugin has a syntax error', err.message, 'error'); }
+    S.data.plugins.push({ id: uid(), name: starter.name, code: starter.code, starter: starter.id, enabled: true });
+    saveNow(); loadPlugins(); setPlugins(); notify('Starter added', starter.name, 'success'); return;
+  }
+  const edit = e.target.closest('[data-plugedit]');
+  if (edit) { pluginEditIndex = Number(edit.dataset.plugedit); setPlugins(); $('#plName').focus(); return; }
+  const exportButton = e.target.closest('[data-plexport]');
+  if (exportButton) {
+    const p = S.data.plugins[Number(exportButton.dataset.plexport)];
+    if (p) downloadPluginBundle((p.name || 'plugin').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.ccplugin.json', { format: 'CodeConnect plugin', version: 1, plugin: { name: p.name, code: p.code } });
+    return;
   }
   const del = e.target.closest('[data-plugdel]');
-  if (del) { S.data.plugins.splice(Number(del.dataset.plugdel), 1); saveNow(); loadPlugins(); setPlugins(); }
+  if (del) { S.data.plugins.splice(Number(del.dataset.plugdel), 1); if (pluginEditIndex === Number(del.dataset.plugdel)) pluginEditIndex = null; saveNow(); loadPlugins(); setPlugins(); }
 });
-$('#setBody').addEventListener('change', (e) => {
+$('#setBody').addEventListener('change', async (e) => {
   const i = e.target.dataset.plug;
-  if (i === undefined) return;
-  S.data.plugins[Number(i)].enabled = e.target.checked;
-  saveNow(); loadPlugins();
+  if (i !== undefined) { S.data.plugins[Number(i)].enabled = e.target.checked; saveNow(); loadPlugins(); return; }
+  if (e.target.id !== 'plImportFile' || !e.target.files?.[0]) return;
+  try {
+    const data = JSON.parse(await e.target.files[0].text());
+    const incoming = Array.isArray(data.plugins) ? data.plugins : [data.plugin || data];
+    let added = 0;
+    for (const item of incoming) {
+      const p = validatePlugin(item);
+      S.data.plugins.push(p); added++;
+    }
+    saveNow(); loadPlugins(); setPlugins(); notify('Plugin import complete', \`\${added} imported and left disabled for review\`, 'success');
+  } catch (err) { notify('Could not import plugin', err.message, 'error'); }
+  finally { e.target.value = ''; }
 });
+$('#setBody').addEventListener('input', (e) => {
+  if (e.target.id !== 'plSearch') return;
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#pluginStarterGrid .plugin-starter').forEach((card) => card.classList.toggle('hidden', !!q && !card.textContent.toLowerCase().includes(q)));
+});
+
 function setData() {
   const count = S.data.projects.length;
   $('#setBody').innerHTML = `
