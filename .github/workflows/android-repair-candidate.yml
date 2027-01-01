@@ -1,7 +1,7 @@
-name: CodeConnect Android repair candidate
+name: CodeConnect Android repair preview
 on:
   push:
-    branches: [sora/editor-android-candidate]
+    branches: [sora/editor-android-preview]
     paths: [".github/workflows/android-repair-candidate.yml", "android-wrapper/**", "site/**"]
   workflow_dispatch:
 permissions:
@@ -53,29 +53,14 @@ jobs:
           print("APK SHA256", hashlib.sha256(apk.read_bytes()).hexdigest())
           PY
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | sed -n '1,5p'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.codeconnect.mobile.preview'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: CodeConnect-editor-repair-candidate
+          name: CodeConnect-editor-repair-preview
           path: android-wrapper/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
-      - name: Download exact previous Android artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: CodeConnect-Android-APK
-          github-token: ${{ github.token }}
-          run-id: 53097807096
-          path: previous
-      - name: Compare candidate certificate with previous APK
-        run: |
-          APK=android-wrapper/app/build/outputs/apk/debug/app-debug.apk
-          cert() { "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$1" | grep 'Signer #1 certificate SHA-256 digest:'; }
-          OLD="$(cert previous/app-debug.apk)"
-          NEW="$(cert "$APK")"
-          echo "Previous $OLD"
-          echo "Candidate $NEW"
-          if [ "$OLD" = "$NEW" ]; then echo "SIGNER_MATCH=true"; else echo "SIGNER_MATCH=false; do not promise upgrade compatibility"; fi
   device:
     needs: build
     runs-on: ubuntu-latest
@@ -87,8 +72,15 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          name: CodeConnect-editor-repair-candidate
+          name: CodeConnect-editor-repair-preview
           path: candidate
+      - name: Download previous APK to verify side-by-side installation
+        uses: actions/download-artifact@v4
+        with:
+          name: CodeConnect-Android-APK
+          github-token: ${{ github.token }}
+          run-id: 53097807096
+          path: previous
       - name: Install test client
         run: npm install --no-save --package-lock=false playwright@1.62.1
       - name: Enable KVM
@@ -103,8 +95,11 @@ jobs:
           profile: pixel_4
           disable-animations: true
           script: |
+            adb install previous/app-debug.apk
             adb install candidate/app-debug.apk
+            adb shell pm list packages | grep -Fx 'package:app.codeconnect.mobile'
+            adb shell pm list packages | grep -Fx 'package:app.codeconnect.mobile.preview'
             adb shell svc wifi disable
             adb shell svc data disable
-            adb shell am start -W -n app.codeconnect.mobile/.MainActivity
+            adb shell am start -W -n app.codeconnect.mobile.preview/app.codeconnect.mobile.MainActivity
             node tests/monaco-android.mjs

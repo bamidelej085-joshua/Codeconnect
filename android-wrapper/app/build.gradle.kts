@@ -8,11 +8,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.codeconnect.mobile"
+        applicationId = "app.codeconnect.mobile.preview"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "1.0.0-preview"
         buildConfigField("String", "CODECONNECT_URL", "\"https://codeconnect13.lovable.app/app.html\"")
     }
 

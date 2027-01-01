@@ -4,7 +4,7 @@ import {chromium} from 'playwright';
 const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8'}).trim();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let pid='', browser;
-for(let i=0;i<40;i++){pid=adb('shell','pidof','app.codeconnect.mobile');if(pid)break;await delay(500);}
+for(let i=0;i<40;i++){pid=adb('shell','pidof','app.codeconnect.mobile.preview');if(pid)break;await delay(500);}
 assert.ok(pid,'Android process missing');
 for(let i=0;i<40;i++){if(adb('shell','cat','/proc/net/unix').includes('webview_devtools_remote_'+pid))break;await delay(500);}
 adb('forward','tcp:9222','localabstract:webview_devtools_remote_'+pid);
