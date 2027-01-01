@@ -583,10 +583,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 .editor-bar { min-height: 54px; align-items: center; padding: 6px 12px; background: color-mix(in srgb, var(--panel) 94%, var(--bg)); }
 .tabs-row .tab { border-radius: 10px 10px 0 0; }
 .editor-engine {
-  align-self: center; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+  white-space: nowrap; align-self: center; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
   border-radius: 8px; color: var(--accent); font: 700 10px/1 var(--ui); letter-spacing: .12em;
 }
 #monacoHost { min-height: 0; }
+.editor-engine[data-state="error"] { color: #ff8a8a; }
 .monaco-error {
   display: grid; align-content: center; justify-items: center; gap: 9px; min-height: 220px; padding: 26px;
   color: var(--text); text-align: center;
@@ -663,7 +664,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 .reel-progress { min-height: 22px; color: var(--muted); font-size: 13px; }
 @media (max-width: 880px) {
   .home { padding: 16px 14px 96px; }
-  .workspace { grid-template-columns: 1fr; }
+  .workspace, .workspace[data-panel="none"] { grid-template-columns: minmax(0, 1fr); }
+  .editor-bar { padding: 4px 8px; gap: 2px; }
+  .editor-bar > #tabs { min-width: 0; flex: 1 1 100%; overflow-x: auto; }
+  .bar-right { padding: 3px 0; gap: 6px; }
   .reels-shell { grid-template-columns: 1fr; }
   .reel-compose { position: static; }
   .reels-list { max-height: none; overflow: visible; padding-right: 3px; }
@@ -848,7 +852,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
             <button id="redoBtn" class="tool" type="button" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
             <button id="runBtn" class="tool run" type="button" title="Run (Ctrl+Enter)" aria-label="Run">▶ Run</button>
           </div>
-          <span class="editor-engine" title="Powered by Monaco">MONACO</span>
+          <span id="editorEngine" class="editor-engine" role="status" aria-live="polite" title="Editor engine status">NO FILE</span>
           <span id="docStatus" class="meta"></span>
           <span id="langInfo" class="chip"></span>
           <span id="cursorInfo" class="meta"></span>
@@ -1321,13 +1325,20 @@ const MONACO_LANG = { js: 'javascript', ts: 'typescript', jsx: 'javascript', tsx
 const monacoLang = (name) => MONACO_LANG[langOf(name)] || 'plaintext';
 /* true when the standard (Monaco) editor is the one showing the current file */
 function monacoActive() {
-  return !!(MON.ed && P.v.editor.mode !== 'line' && S.file && S.file.bin == null && !$('#monacoHost').classList.contains('hidden'));
+  return !!(MON.ed && MON.ed.getModel() === MON.models.get(S.file?.id) && P.v.editor.mode !== 'line' && S.file && S.file.bin == null && !$('#monacoHost').classList.contains('hidden'));
 }
 /* the text of the current file, from Monaco in standard mode or from the line-entry buffer otherwise */
 function curText() { return monacoActive() ? MON.ed.getValue() : ed().value; }
 function setCurText(t) {
   if (monacoActive()) { MON.syncing = true; MON.ed.setValue(t); MON.syncing = false; }
   ed().value = t;
+}
+function engineStatus(state) {
+  const badge = $('#editorEngine');
+  if (!badge) return;
+  const labels = { idle: 'NO FILE', loading: 'LOADING', ready: 'MONACO', error: 'EDITOR ERROR' };
+  badge.dataset.state = state;
+  badge.textContent = labels[state] || labels.idle;
 }
 function loadMonaco() {
   if (MON.loading) return MON.loading;
@@ -1424,7 +1435,7 @@ function mountMonaco() {
       host.textContent = '';
       MON.ed = m.editor.create(host, { ...monacoOptions(), theme: 'cc-theme', model: null });
       MON.ed.onDidChangeModelContent(() => {
-        if (MON.syncing || !S.file || S.file.bin != null) return;
+        if (MON.syncing || !monacoActive()) return;
         onEdited();
       });
       MON.ed.onDidChangeCursorPosition((e) => {
@@ -1444,14 +1455,18 @@ function mountMonaco() {
 /* show a file in the standard editor. Each file keeps its own model, so undo history and cursor stay per file. */
 async function showMonaco(file) {
   liveUnbind();
-  if (!file || file.bin != null) return;
+  if (!file || file.bin != null) { engineStatus('idle'); return; }
+  if (!monacoActive()) engineStatus('loading');
   $('#monacoHost').classList.remove('hidden');
   try { await mountMonaco(); }
   catch (err) {
+    if (!S.file || S.file.id !== file.id) return;
+    engineStatus('error');
     notify('Monaco editor unavailable', err.message + ' Your file is still saved; reload when the editor assets are reachable.', 'error');
     const host = $('#monacoHost');
     host.classList.remove('hidden');
-    host.innerHTML = '<div class="monaco-error"><b>Monaco could not load</b><span>Check your connection and reload CodeConnect. Your file is safe.</span></div>';
+    host.innerHTML = '<div class="monaco-error"><b>Monaco could not load</b><span>Your file is safe. Try loading the editor again.</span><button type="button" class="small-btn">Retry editor</button></div>';
+    host.querySelector('button').addEventListener('click', () => showMonaco(file), { once: true });
     $('#editorEmpty').classList.add('hidden');
     return;
   }
@@ -1467,6 +1482,7 @@ async function showMonaco(file) {
   if (MON.ed.getModel() !== model) MON.ed.setModel(model);
   MON.ed.updateOptions(monacoOptions());
   MON.ed.layout();
+  engineStatus(monacoActive() ? 'ready' : 'error');
   liveBind(file);
 }
 function forgetMonaco(fileId) {
@@ -3403,6 +3419,7 @@ function renderWorkspace(reloadEditor = false) {
   renderHistory();
   renderTabs();
   const isBin = S.file && S.file.bin != null;
+  if (!S.file || isBin) engineStatus('idle');
   const el = ed();
   if (reloadEditor) {
     el.disabled = !S.file || isBin;
@@ -3850,13 +3867,12 @@ $('#avatarBtn').onclick = (e) => openMenu(e.currentTarget, [
   { label: 'Sign out', icon: '⏻', danger: true, run: logout },
 ]);
 function applyEditorMode() {
-  const line = P.v.editor.mode === 'line';
   const hasText = !!(S.file && S.file.bin == null);
   P.v.editor.mode = 'full';
   $('#lineView').classList.add('hidden');
   $('#monacoHost').classList.toggle('hidden', !hasText);
   $('#editorEmpty').classList.toggle('hidden', !!S.file);
-  if (!line && hasText) showMonaco(S.file);
+  if (hasText) showMonaco(S.file); else engineStatus('idle');
   renderLines();
 }
 function toggleEditorMode() {
